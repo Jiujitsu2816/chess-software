@@ -1,8 +1,8 @@
 ### Build output (Maven / IntelliJ / Gradle) ###
 target/
-out/
-build/
-bin/
+/out/
+/build/
+/bin/
 *.class
 *.jar
 *.war
