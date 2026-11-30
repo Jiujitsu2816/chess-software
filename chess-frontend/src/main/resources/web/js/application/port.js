@@ -1,22 +1,16 @@
-// Service port: the contract the application needs from the backend.
-// JavaScript has no interfaces, so the contract is documented here and checked by the tests.
+// Ports of the frontend application. JavaScript has no interfaces, so they are documented here;
+// adapter/http-game-service.js and adapter/room-events.js implement them, and the tests use doubles.
 //
-// interface GameService {
-//   register(name)                      -> Promise<{ id, name, token }>
-//   createRoom(token)                   -> Promise<RoomView>
-//   joinRoom(token, code)               -> Promise<RoomView>
-//   listRooms()                         -> Promise<RoomSummary[]>
-//   getRoom(roomId)                     -> Promise<RoomView>
-//   makeMove(token, roomId, from, to, promotion?) -> Promise<RoomView>  // promotion: QUEEN|ROOK|BISHOP|KNIGHT
-//   history(roomId)                     -> Promise<MoveView[]>
-// }
+// GameService (talks to the backend REST API). Every method returns a Promise and rejects with
+// an Error that has `code` and `message` when the backend refuses the request.
+//   register(name)                                -> { id, name, token }
+//   createRoom(token)                             -> RoomView
+//   joinRoom(token, code)                         -> RoomView
+//   listRooms()                                   -> [{ id, code, hostName }]
+//   getRoom(roomId)                               -> RoomView
+//   makeMove(token, roomId, from, to, promotion)  -> RoomView
+//   sendMessage(token, roomId, text)              -> { author, text, sentAt }
 //
-// interface RoomEvents {
-//   connect(roomId, onEvent) -> close()  // onEvent receives { type, room }
-// }
-//
-// Errors: the GameService implementation rejects with an object that has `code` and `message`.
-
-export const REQUIRED_SERVICE_METHODS = [
-  "register", "createRoom", "joinRoom", "listRooms", "getRoom", "makeMove", "history",
-];
+// RoomEvents (live updates of one room):
+//   connect(roomId, onEvent, onClose) -> close()   // onEvent receives { type, room, message }
+export {};

@@ -20,3 +20,15 @@ test("connects to /ws with the room id and parses JSON frames", () => {
   close();
   assert.equal(FakeSocket.last.closed, true);
 });
+
+test("reports a drop to onClose, but not when we close it ourselves", () => {
+  const adapter = new RoomEventsAdapter("http://localhost:7070", FakeSocket);
+  let drops = 0;
+  adapter.connect("r1", () => {}, () => drops++);
+  FakeSocket.last.onclose();
+  assert.equal(drops, 1);
+  const close = adapter.connect("r1", () => {}, () => drops++);
+  close();
+  FakeSocket.last.onclose();
+  assert.equal(drops, 1);
+});

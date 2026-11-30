@@ -1,22 +1,21 @@
-/** Outbound adapter: implements the RoomEvents port with a WebSocket connection to the backend. */
+/** Implements the RoomEvents port with a WebSocket to the backend. */
 export class RoomEventsAdapter {
-  #wsUrl;
-  #WebSocketImpl;
-
   constructor(baseUrl, WebSocketImpl = globalThis.WebSocket) {
-    this.#wsUrl = baseUrl.replace(/\/+$/, "").replace(/^http/, "ws") + "/ws";
-    this.#WebSocketImpl = WebSocketImpl;
+    this.wsUrl = baseUrl.replace(/\/+$/, "").replace(/^http/, "ws") + "/ws";
+    this.WebSocketImpl = WebSocketImpl;
   }
 
-  connect(roomId, onEvent) {
-    const socket = new this.#WebSocketImpl(`${this.#wsUrl}?roomId=${encodeURIComponent(roomId)}`);
+  connect(roomId, onEvent, onClose = () => {}) {
+    const socket = new this.WebSocketImpl(`${this.wsUrl}?roomId=${encodeURIComponent(roomId)}`);
+    let closedByUs = false;
     socket.onmessage = (message) => {
       try {
         onEvent(JSON.parse(message.data));
       } catch {
-        // Ignore malformed frames; the next REST call or event resynchronises the board.
+        // Ignore malformed frames; Refresh resynchronises the room.
       }
     };
-    return () => socket.close();
+    socket.onclose = () => { if (!closedByUs) onClose(); };
+    return () => { closedByUs = true; socket.close(); };
   }
 }

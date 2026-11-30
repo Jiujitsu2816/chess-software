@@ -1,174 +1,170 @@
-import { pieceColorAt, parsePlacement } from "../domain/board.js";
-import { REQUIRED_SERVICE_METHODS } from "./port.js";
+import { parsePlacement, pieceColorAt } from "../domain/board.js";
+
+const MAX_CHAT = 50;
 
 /**
- * Interaction use cases of the frontend. The UI calls these methods and renders the state
- * it receives through onChange. It never builds requests itself.
+ * Interaction use cases of the frontend. The UI calls these methods and redraws itself with
+ * the state passed to onChange. Network access only happens through the two ports (see port.js).
  */
 export class GameController {
-  #service;
-  #events;
-  #onChange;
-  #closeEvents = null;
-  #state = {
-    session: null,      // { userId, name, token } after registering
-    room: null,         // latest RoomView
-    selected: null,     // square chosen by the user, e.g. "e2"
-    openRooms: [],
-    promotion: "QUEEN", // piece chosen when a pawn reaches the last rank
-    error: null,
-    busy: false,
-  };
-
   constructor({ service, events, onChange = () => {} }) {
-    for (const method of REQUIRED_SERVICE_METHODS) {
-      if (typeof service[method] !== "function") throw new Error(`Service lacks ${method}()`);
-    }
-    this.#service = service;
-    this.#events = events;
-    this.#onChange = onChange;
+    this.service = service;
+    this.events = events;
+    this.onChange = onChange;
+    this.closeEvents = null;
+    this.state = {
+      session: null,      // { userId, name, token }
+      room: null,         // latest RoomView from the backend
+      selected: null,     // square clicked first, e.g. "e2"
+      openRooms: [],
+      chat: [],
+      promotion: "QUEEN",
+      connected: false,
+      error: null,
+      busy: false,
+    };
   }
 
-  get state() {
-    return { ...this.#state };
-  }
+  // ---- Queries used by the UI
 
-  /** Colour of the signed-in user in the current room, or null. */
   myColor() {
-    const { room, session } = this.#state;
+    const { room, session } = this.state;
     if (!room || !session) return null;
-    if (room.white && room.white.id === session.userId) return "WHITE";
-    if (room.black && room.black.id === session.userId) return "BLACK";
+    if (room.white?.id === session.userId) return "WHITE";
+    if (room.black?.id === session.userId) return "BLACK";
     return null;
   }
 
   canMove() {
-    const { room } = this.#state;
-    return Boolean(room) && room.status === "IN_PROGRESS" && room.activeColor === this.myColor();
+    const room = this.state.room;
+    return room?.status === "IN_PROGRESS" && room.activeColor === this.myColor();
   }
 
-  /** Result text once the game is over, or null. */
   outcome() {
-    const { room } = this.#state;
-    if (!room || room.status !== "FINISHED") return null;
+    const room = this.state.room;
+    if (room?.status !== "FINISHED") return null;
     if (room.result === "DRAW") return "Stalemate: draw";
-    const winner = room.result === "WHITE_WINS" ? "White" : "Black";
-    return `Checkmate: ${winner} wins`;
+    return `Checkmate: ${room.result === "WHITE_WINS" ? "White" : "Black"} wins`;
   }
 
-  setPromotion(piece) {
-    if (["QUEEN", "ROOK", "BISHOP", "KNIGHT"].includes(piece)) this.#state.promotion = piece;
-    this.#changed();
-  }
+  // ---- Use cases
 
   async register(name) {
-    const clean = (name || "").trim();
-    if (!clean) return this.#fail("Write a name first");
+    if (!name?.trim()) return this.#fail("Write a name first");
     await this.#run(async () => {
-      const user = await this.#service.register(clean);
-      this.#state.session = { userId: user.id, name: user.name, token: user.token };
-      this.#state.openRooms = await this.#service.listRooms();
+      const user = await this.service.register(name.trim());
+      this.state.session = { userId: user.id, name: user.name, token: user.token };
+      this.state.openRooms = await this.service.listRooms();
     });
-  }
-
-  async createRoom() {
-    await this.#requireSession(() => this.#run(async () => {
-      this.#attach(await this.#service.createRoom(this.#state.session.token));
-      this.#state.openRooms = await this.#service.listRooms();
-    }));
-  }
-
-  async joinRoom(code) {
-    const clean = (code || "").trim().toUpperCase();
-    if (!clean) return this.#fail("Write the room code");
-    await this.#requireSession(() => this.#run(async () => {
-      this.#attach(await this.#service.joinRoom(this.#state.session.token, clean));
-    }));
   }
 
   async refreshRooms() {
-    await this.#run(async () => {
-      this.#state.openRooms = await this.#service.listRooms();
-    });
+    await this.#run(async () => { this.state.openRooms = await this.service.listRooms(); });
   }
 
-  /** Interaction use case: first click selects a own piece, second click moves it. */
+  async createRoom() {
+    if (!this.state.session) return this.#fail("Register a name first");
+    await this.#run(async () => this.#enter(await this.service.createRoom(this.state.session.token)));
+  }
+
+  async joinRoom(code) {
+    if (!this.state.session) return this.#fail("Register a name first");
+    if (!code?.trim()) return this.#fail("Write the room code");
+    await this.#run(async () =>
+      this.#enter(await this.service.joinRoom(this.state.session.token, code.trim().toUpperCase())));
+  }
+
+  /** Reloads the room from the backend and reconnects the live updates. */
+  async refreshRoom() {
+    if (!this.state.room) return;
+    await this.#run(async () => this.#enter(await this.service.getRoom(this.state.room.id)));
+  }
+
+  /** First click selects an own piece, second click moves it (or selects another own piece). */
   async clickSquare(square) {
-    const room = this.#state.room;
+    const room = this.state.room;
     if (!room) return;
     const owner = pieceColorAt(parsePlacement(room.placement), square);
     const ownPiece = owner !== null && owner === this.myColor();
-    if (!this.#state.selected || ownPiece) {
+    if (ownPiece || !this.state.selected) {
       if (!ownPiece) return;
-      if (!this.canMove()) return this.#fail(this.#whyCannotMove(room));
-      this.#state.selected = square;
-      this.#changed();
-      return;
+      if (!this.canMove()) return this.#fail(this.#whyCannotMove());
+      this.state.selected = square;
+      return this.#changed();
     }
-    const from = this.#state.selected;
-    this.#state.selected = null;
-    if (from === square) return this.#changed();
+    const from = this.state.selected;
+    this.state.selected = null;
     await this.#run(async () => {
-      this.#state.room = await this.#service.makeMove(
-        this.#state.session.token, room.id, from, square, this.#state.promotion);
+      this.state.room = await this.service.makeMove(
+        this.state.session.token, room.id, from, square, this.state.promotion);
     });
   }
 
-  /** Called by the events adapter. Keeps the board in sync with the other player. */
-  receiveEvent(event) {
-    if (event && event.room && this.#state.room && event.room.id === this.#state.room.id) {
-      this.#state.room = event.room;
-      this.#state.selected = null;
-      this.#changed();
-    }
+  async sendMessage(text) {
+    if (!this.state.room || !text?.trim()) return;
+    await this.#run(() => this.service.sendMessage(this.state.session.token, this.state.room.id, text.trim()));
   }
 
-  leaveRoom() {
-    this.#closeEvents?.();
-    this.#closeEvents = null;
-    this.#state.room = null;
-    this.#state.selected = null;
+  setPromotion(piece) {
+    this.state.promotion = piece;
     this.#changed();
   }
 
-  #whyCannotMove(room) {
-    if (room.status === "FINISHED") return "The game is over";
-    if (room.status === "WAITING_FOR_OPPONENT") return "Wait for an opponent";
+  leaveRoom() {
+    this.closeEvents?.();
+    Object.assign(this.state, { room: null, selected: null, chat: [], connected: false });
+    this.#changed();
+  }
+
+  /** Called by the RoomEvents adapter for every event of the current room. */
+  receiveEvent(event) {
+    if (!this.state.room) return;
+    if (event.type === "chat") {
+      this.state.chat = [...this.state.chat, event.message].slice(-MAX_CHAT);
+    } else if (event.room?.id === this.state.room.id) {
+      this.state.room = event.room;
+      this.state.selected = null;
+    }
+    this.#changed();
+  }
+
+  // ---- Internals
+
+  #enter(room) {
+    const sameRoom = this.state.room?.id === room.id;
+    this.closeEvents?.();
+    Object.assign(this.state, { room, selected: null, connected: true, chat: sameRoom ? this.state.chat : [] });
+    this.closeEvents = this.events.connect(room.id,
+      (event) => this.receiveEvent(event),
+      () => { this.state.connected = false; this.#fail("Connection lost. Press Refresh."); });
+  }
+
+  #whyCannotMove() {
+    const status = this.state.room.status;
+    if (status === "FINISHED") return "The game is over";
+    if (status === "WAITING_FOR_OPPONENT") return "Wait for an opponent";
     return "It is not your turn";
   }
 
-  #attach(room) {
-    this.#closeEvents?.();
-    this.#state.room = room;
-    this.#state.selected = null;
-    this.#closeEvents = this.#events.connect(room.id, (event) => this.receiveEvent(event));
-  }
-
-  async #requireSession(action) {
-    if (!this.#state.session) return this.#fail("Register a name first");
-    return action();
-  }
-
   async #run(action) {
-    this.#state.busy = true;
-    this.#state.error = null;
+    Object.assign(this.state, { busy: true, error: null });
     this.#changed();
     try {
       await action();
     } catch (error) {
-      this.#state.error = error.message || String(error);
+      this.state.error = error.message;
     } finally {
-      this.#state.busy = false;
+      this.state.busy = false;
       this.#changed();
     }
   }
 
   #fail(message) {
-    this.#state.error = message;
+    this.state.error = message;
     this.#changed();
   }
 
   #changed() {
-    this.#onChange(this.state);
+    this.onChange({ ...this.state });
   }
 }

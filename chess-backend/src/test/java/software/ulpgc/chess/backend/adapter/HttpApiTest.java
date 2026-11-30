@@ -33,10 +33,10 @@ class HttpApiTest {
 
     @BeforeEach
     void start() {
-        WebSocketRoomEventPublisher realtime = new WebSocketRoomEventPublisher(value -> "{}");
+        WebSocketRoomEventPublisher realtime = new WebSocketRoomEventPublisher(mapper);
         RoomService service = new RoomService(new InMemoryUserRepository(), new InMemoryRoomRepository(), realtime,
                 new SequentialIdGenerator(), Clock.fixed(Instant.parse("2026-01-01T10:00:00Z"), ZoneOffset.UTC));
-        HttpApi api = new HttpApi(service, service, service, service, service, service, service, realtime, ORIGIN);
+        HttpApi api = new HttpApi(service, realtime, ORIGIN);
         app = api.create(mapper).start(0);
         base = "http://localhost:" + app.port();
     }
@@ -83,6 +83,18 @@ class HttpApiTest {
                 post("/api/rooms/" + roomId + "/moves", "{\"from\":\"e2\",\"to\":\"e4\"}", token, 409).get("error").asText());
         assertEquals("invalid_request",
                 post("/api/users", "{\"name\":\"\"}", null, 400).get("error").asText());
+    }
+
+    @Test
+    void playersCanChatAndOutsidersCannot() throws Exception {
+        String alice = post("/api/users", "{\"name\":\"Alice\"}", null, 201).get("token").asText();
+        String eve = post("/api/users", "{\"name\":\"Eve\"}", null, 201).get("token").asText();
+        String roomId = post("/api/rooms", null, alice, 201).get("id").asText();
+
+        JsonNode message = post("/api/rooms/" + roomId + "/messages", "{\"text\":\"good luck\"}", alice, 201);
+        assertEquals("Alice", message.get("author").asText());
+        assertEquals("not_participant",
+                post("/api/rooms/" + roomId + "/messages", "{\"text\":\"hi\"}", eve, 403).get("error").asText());
     }
 
     @Test

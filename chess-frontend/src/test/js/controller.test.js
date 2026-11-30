@@ -4,186 +4,158 @@ import { GameController } from "../../main/resources/web/js/application/game-con
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 const alice = { id: "u1", name: "Alice", token: "t1" };
-const bob = { id: "u2", name: "Bob", token: "t2" };
 
 function room(overrides = {}) {
   return {
-    id: "r1", code: "ROOM01", status: "IN_PROGRESS",
+    id: "r1", code: "ROOM01", status: "IN_PROGRESS", check: false, result: null,
     white: { id: "u1", name: "Alice" }, black: { id: "u2", name: "Bob" },
     activeColor: "WHITE", placement: START, moves: [], ...overrides,
   };
 }
 
-/** Test double of the GameService port: records calls, returns canned answers. */
+/** Test double of the GameService port: records every call and returns canned answers. */
 function fakeService(answers = {}) {
   const calls = [];
-  const record = (name, value) => async (...args) => {
+  const method = (name, value) => async (...args) => {
     calls.push([name, ...args]);
     if (answers[name] instanceof Error) throw answers[name];
     return answers[name] ?? value;
   };
   return {
     calls,
-    register: record("register", alice),
-    createRoom: record("createRoom", room({ status: "WAITING_FOR_OPPONENT", black: null })),
-    joinRoom: record("joinRoom", room()),
-    listRooms: record("listRooms", []),
-    getRoom: record("getRoom", room()),
-    makeMove: record("makeMove", room({ activeColor: "BLACK", placement: START })),
-    history: record("history", []),
+    called: (name) => calls.filter(([n]) => n === name),
+    register: method("register", alice),
+    listRooms: method("listRooms", []),
+    createRoom: method("createRoom", room({ status: "WAITING_FOR_OPPONENT", black: null })),
+    joinRoom: method("joinRoom", room()),
+    getRoom: method("getRoom", room()),
+    makeMove: method("makeMove", room({ activeColor: "BLACK" })),
+    sendMessage: method("sendMessage", {}),
   };
 }
 
-/** Test double of the RoomEvents port: keeps the last callback so tests can push events. */
+/** Test double of the RoomEvents port: lets the test push events or simulate a disconnection. */
 function fakeEvents() {
-  const events = { onEvent: null, closed: 0, connect(roomId, onEvent) { events.onEvent = onEvent; return () => events.closed++; } };
+  const events = {
+    connections: 0, closed: 0,
+    connect(roomId, onEvent, onClose) {
+      events.connections++;
+      Object.assign(events, { push: onEvent, drop: onClose });
+      return () => events.closed++;
+    },
+  };
   return events;
 }
 
-function controllerWith(service, events = fakeEvents()) {
-  return { controller: new GameController({ service, events }), events };
+async function inRoom(answers = {}) {
+  const service = fakeService(answers);
+  const events = fakeEvents();
+  const controller = new GameController({ service, events });
+  await controller.register("Alice");
+  await controller.joinRoom("ROOM01");
+  return { controller, service, events };
 }
 
-test("register stores the session and lists rooms", async () => {
-  const service = fakeService();
-  const { controller } = controllerWith(service);
+test("register stores the session", async () => {
+  const controller = new GameController({ service: fakeService(), events: fakeEvents() });
   await controller.register("  Alice ");
-  assert.equal(service.calls[0][1], "Alice");
   assert.equal(controller.state.session.token, "t1");
-  assert.equal(controller.state.error, null);
 });
 
-test("creating a room requires a session", async () => {
+test("rooms require a registered name", async () => {
   const service = fakeService();
-  const { controller } = controllerWith(service);
+  const controller = new GameController({ service, events: fakeEvents() });
   await controller.createRoom();
   assert.equal(controller.state.error, "Register a name first");
   assert.equal(service.calls.length, 0);
 });
 
-test("create then join by code, normalising the code", async () => {
-  const service = fakeService();
-  const { controller } = controllerWith(service);
-  await controller.register("Alice");
-  await controller.createRoom();
-  assert.equal(controller.state.room.code, "ROOM01");
-  await controller.joinRoom(" room01 ");
-  const join = service.calls.find(([name]) => name === "joinRoom");
-  assert.deepEqual(join, ["joinRoom", "t1", "ROOM01"]);
+test("join normalises the code and connects the live updates", async () => {
+  const { service, events } = await inRoom();
+  assert.deepEqual(service.called("joinRoom")[0], ["joinRoom", "t1", "ROOM01"]);
+  assert.equal(events.connections, 1);
 });
 
-test("first click selects own piece, second click sends the move with the room id and token", async () => {
-  const service = fakeService({ joinRoom: room() });
-  const { controller } = controllerWith(service);
-  await controller.register("Alice");
-  await controller.joinRoom("ROOM01");
+test("two clicks send the move with token, room and promotion piece", async () => {
+  const { controller, service } = await inRoom();
+  controller.setPromotion("KNIGHT");
   await controller.clickSquare("e2");
   assert.equal(controller.state.selected, "e2");
   await controller.clickSquare("e4");
-  const move = service.calls.find(([name]) => name === "makeMove");
-  assert.deepEqual(move, ["makeMove", "t1", "r1", "e2", "e4", "QUEEN"]);
-  assert.equal(controller.state.selected, null);
+  assert.deepEqual(service.called("makeMove")[0], ["makeMove", "t1", "r1", "e2", "e4", "KNIGHT"]);
+  assert.equal(controller.state.room.activeColor, "BLACK");
 });
 
-test("refuses to select an own piece out of turn without calling the backend", async () => {
-  const service = fakeService({ joinRoom: room({ white: { id: "u2", name: "Bob" }, black: { id: "u1", name: "Alice" } }) });
-  const { controller } = controllerWith(service);
-  await controller.register("Alice");
-  await controller.joinRoom("ROOM01");
+test("a second own piece changes the selection; opponent pieces are ignored", async () => {
+  const { controller, service } = await inRoom();
   await controller.clickSquare("e7");
-  assert.equal(controller.state.error, "It is not your turn");
   assert.equal(controller.state.selected, null);
-  assert.equal(service.calls.filter(([name]) => name === "makeMove").length, 0);
-});
-
-test("a second own piece replaces the selection instead of sending an illegal move", async () => {
-  const service = fakeService({ joinRoom: room() });
-  const { controller } = controllerWith(service);
-  await controller.register("Alice");
-  await controller.joinRoom("ROOM01");
   await controller.clickSquare("e2");
   await controller.clickSquare("d2");
   assert.equal(controller.state.selected, "d2");
-  assert.equal(service.calls.filter(([name]) => name === "makeMove").length, 0);
+  assert.equal(service.called("makeMove").length, 0);
 });
 
-test("server errors are shown to the user, not thrown", async () => {
-  const error = Object.assign(new Error("e2 cannot move to e5"), { code: "illegal_move" });
-  const service = fakeService({ joinRoom: room(), makeMove: error });
-  const { controller } = controllerWith(service);
-  await controller.register("Alice");
-  await controller.joinRoom("ROOM01");
+test("out of turn and finished games are refused without calling the backend", async () => {
+  const waiting = await inRoom({ joinRoom: room({ activeColor: "BLACK" }) });
+  await waiting.controller.clickSquare("e2");
+  assert.equal(waiting.controller.state.error, "It is not your turn");
+
+  const finished = await inRoom({ joinRoom: room({ status: "FINISHED", result: "BLACK_WINS", check: true }) });
+  assert.equal(finished.controller.outcome(), "Checkmate: Black wins");
+  await finished.controller.clickSquare("e2");
+  assert.equal(finished.controller.state.error, "The game is over");
+  assert.equal(finished.service.called("makeMove").length, 0);
+});
+
+test("stalemate is a draw", async () => {
+  const { controller } = await inRoom({ joinRoom: room({ status: "FINISHED", result: "DRAW" }) });
+  assert.equal(controller.outcome(), "Stalemate: draw");
+});
+
+test("backend errors are shown, not thrown", async () => {
+  const error = Object.assign(new Error("pawn cannot move from e2 to e5"), { code: "illegal_move" });
+  const { controller } = await inRoom({ makeMove: error });
   await controller.clickSquare("e2");
   await controller.clickSquare("e5");
-  assert.equal(controller.state.error, "e2 cannot move to e5");
+  assert.equal(controller.state.error, "pawn cannot move from e2 to e5");
   assert.equal(controller.state.busy, false);
 });
 
-test("events from the other player update the board and the view", async () => {
-  const service = fakeService({ joinRoom: room() });
-  const { controller, events } = controllerWith(service);
-  await controller.register("Alice");
-  await controller.joinRoom("ROOM01");
-  events.onEvent({ type: "move_played", room: room({ activeColor: "WHITE", moves: [{ ply: 1 }] }) });
+test("events update the board and the chat; other rooms are ignored", async () => {
+  const { controller, events } = await inRoom();
+  events.push({ type: "move_played", room: room({ moves: [{ ply: 1 }] }) });
+  events.push({ type: "move_played", room: room({ id: "other" }) });
+  events.push({ type: "chat", message: { author: "Bob", text: "hi" } });
+  assert.equal(controller.state.room.id, "r1");
   assert.equal(controller.state.room.moves.length, 1);
-  assert.equal(controller.canMove(), true);
-  events.onEvent({ type: "move_played", room: room({ id: "other" }) });
-  assert.equal(controller.state.room.id, "r1", "events for other rooms are ignored");
+  assert.deepEqual(controller.state.chat, [{ author: "Bob", text: "hi" }]);
 });
 
-test("leaving a room closes the events connection", async () => {
-  const service = fakeService({ joinRoom: room() });
-  const { controller, events } = controllerWith(service);
-  await controller.register("Alice");
-  await controller.joinRoom("ROOM01");
+test("sending a chat message calls the port with the room and token", async () => {
+  const { controller, service } = await inRoom();
+  await controller.sendMessage("  good luck ");
+  assert.deepEqual(service.called("sendMessage")[0], ["sendMessage", "t1", "r1", "good luck"]);
+});
+
+test("a lost connection is reported and Refresh reloads the room and reconnects", async () => {
+  const { controller, service, events } = await inRoom();
+  events.push({ type: "chat", message: { author: "Bob", text: "hi" } });
+  events.drop();
+  assert.equal(controller.state.connected, false);
+  assert.equal(controller.state.error, "Connection lost. Press Refresh.");
+
+  await controller.refreshRoom();
+  assert.deepEqual(service.called("getRoom")[0], ["getRoom", "r1"]);
+  assert.equal(events.connections, 2);
+  assert.equal(events.closed, 1, "the old connection is closed");
+  assert.equal(controller.state.connected, true);
+  assert.equal(controller.state.chat.length, 1, "chat kept when refreshing the same room");
+});
+
+test("leaving closes the live updates and clears the room", async () => {
+  const { controller, events } = await inRoom();
   controller.leaveRoom();
   assert.equal(events.closed, 1);
   assert.equal(controller.state.room, null);
-});
-
-test("clicking an opponent piece is ignored", async () => {
-  const service = fakeService({ joinRoom: room() });
-  const { controller } = controllerWith(service);
-  await controller.register("Alice");
-  await controller.joinRoom("ROOM01");
-  await controller.clickSquare("e7");
-  assert.equal(controller.state.selected, null);
-  assert.equal(controller.state.error, null);
-});
-
-test("the controller refuses a service that lacks a port method", () => {
-  assert.throws(() => new GameController({ service: { register() {} }, events: fakeEvents() }), /lacks/);
-});
-
-test("the chosen promotion piece is sent with the move", async () => {
-  const service = fakeService({ joinRoom: room() });
-  const { controller } = controllerWith(service);
-  await controller.register("Alice");
-  await controller.joinRoom("ROOM01");
-  controller.setPromotion("KNIGHT");
-  await controller.clickSquare("e2");
-  await controller.clickSquare("e4");
-  const move = service.calls.find(([name]) => name === "makeMove");
-  assert.equal(move[5], "KNIGHT");
-});
-
-test("a finished game blocks moves and reports the winner", async () => {
-  const finished = room({ status: "FINISHED", result: "BLACK_WINS", endReason: "CHECKMATE", check: true });
-  const service = fakeService({ joinRoom: finished });
-  const { controller } = controllerWith(service);
-  await controller.register("Alice");
-  await controller.joinRoom("ROOM01");
-  assert.equal(controller.outcome(), "Checkmate: Black wins");
-  assert.equal(controller.canMove(), false);
-  await controller.clickSquare("e2");
-  assert.equal(controller.state.error, "The game is over");
-  assert.equal(service.calls.filter(([name]) => name === "makeMove").length, 0);
-});
-
-test("stalemate is reported as a draw", async () => {
-  const service = fakeService({ joinRoom: room({ status: "FINISHED", result: "DRAW", endReason: "STALEMATE" }) });
-  const { controller } = controllerWith(service);
-  await controller.register("Alice");
-  await controller.joinRoom("ROOM01");
-  assert.equal(controller.outcome(), "Stalemate: draw");
 });

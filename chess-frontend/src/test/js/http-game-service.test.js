@@ -48,3 +48,11 @@ test("includes the promotion piece only when given", async () => {
   assert.deepEqual(JSON.parse(requests[0].options.body), { from: "b7", to: "a8", promotion: "KNIGHT" });
   assert.deepEqual(JSON.parse(requests[1].options.body), { from: "e2", to: "e4" });
 });
+
+test("sends chat messages to the room messages route", async () => {
+  const { requests, fetchImpl } = fakeFetch(201, { author: "Alice", text: "hi" });
+  const service = new HttpGameService("http://localhost:7070", fetchImpl);
+  await service.sendMessage("tok", "r1", "hi");
+  assert.equal(requests[0].url, "http://localhost:7070/api/rooms/r1/messages");
+  assert.deepEqual(JSON.parse(requests[0].options.body), { text: "hi" });
+});

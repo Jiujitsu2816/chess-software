@@ -17,7 +17,7 @@ class ChessGameRulesTest {
     }
 
     private static ChessGame start() {
-        return new ChessGame(Board.initialPosition(), Piece.Color.WHITE);
+        return ChessGame.standard();
     }
 
     /** Plays moves written as "e2e4", or "e7e8n" for promotion to a knight. */

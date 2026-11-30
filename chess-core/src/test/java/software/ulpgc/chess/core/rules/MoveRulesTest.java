@@ -56,7 +56,7 @@ class MoveRulesTest {
 
     @Test
     void gameRejectsMoveOutOfTurnAndKeepsTurnAfterInvalidMove() {
-        ChessGame game = new ChessGame(Board.initialPosition(), Piece.Color.WHITE);
+        ChessGame game = ChessGame.standard();
         assertThrows(IllegalArgumentException.class,
                 () -> game.move(Position.fromNotation("e7"), Position.fromNotation("e5")));
         assertThrows(IllegalMoveException.class,

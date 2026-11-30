@@ -3,86 +3,65 @@ package software.ulpgc.chess.backend.adapter.in.web;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
+import io.javalin.json.JavalinJackson;
 import software.ulpgc.chess.backend.adapter.out.realtime.WebSocketRoomEventPublisher;
-import software.ulpgc.chess.backend.application.dto.RoomView;
-import software.ulpgc.chess.backend.application.port.in.*;
+import software.ulpgc.chess.backend.application.port.in.RoomUseCases;
 import software.ulpgc.chess.backend.domain.BackendException;
 
 import java.util.Map;
 
 /**
- * Inbound HTTP and WebSocket adapter. It translates requests into use-case calls and
- * business errors into HTTP status codes. Routes are documented in README.md (Contrato).
+ * Input adapter: maps the HTTP and WebSocket contract (see README) to the use cases,
+ * and business errors to HTTP status codes. No game logic lives here.
  */
 public class HttpApi {
-    private record RegisterRequest(String name) {}
-    private record JoinRequest(String code) {}
-    private record MoveRequest(String from, String to, String promotion) {}
+    private record NameBody(String name) {}
+    private record CodeBody(String code) {}
+    private record MoveBody(String from, String to, String promotion) {}
+    private record TextBody(String text) {}
 
-    private final RegisterUserUseCase register;
-    private final CreateRoomUseCase createRoom;
-    private final JoinRoomUseCase joinRoom;
-    private final MakeMoveUseCase makeMove;
-    private final GetRoomUseCase getRoom;
-    private final ListOpenRoomsUseCase listOpenRooms;
-    private final GetHistoryUseCase history;
+    private final RoomUseCases rooms;
     private final WebSocketRoomEventPublisher realtime;
     private final String allowedOrigin;
 
-    public HttpApi(RegisterUserUseCase register, CreateRoomUseCase createRoom, JoinRoomUseCase joinRoom,
-                   MakeMoveUseCase makeMove, GetRoomUseCase getRoom, ListOpenRoomsUseCase listOpenRooms,
-                   GetHistoryUseCase history, WebSocketRoomEventPublisher realtime, String allowedOrigin) {
-        this.register = register;
-        this.createRoom = createRoom;
-        this.joinRoom = joinRoom;
-        this.makeMove = makeMove;
-        this.getRoom = getRoom;
-        this.listOpenRooms = listOpenRooms;
-        this.history = history;
+    public HttpApi(RoomUseCases rooms, WebSocketRoomEventPublisher realtime, String allowedOrigin) {
+        this.rooms = rooms;
         this.realtime = realtime;
         this.allowedOrigin = allowedOrigin;
     }
 
     public Javalin create(ObjectMapper mapper) {
         Javalin app = Javalin.create(config -> {
-            config.jsonMapper(new io.javalin.json.JavalinJackson(mapper, false));
+            config.jsonMapper(new JavalinJackson(mapper, false));
             config.bundledPlugins.enableCors(cors -> cors.addRule(rule -> rule.allowHost(allowedOrigin)));
         });
+        app.exception(BackendException.class, (error, ctx) -> ctx.status(status(error.code()))
+                .json(Map.of("error", error.code().name().toLowerCase(), "message", error.getMessage())));
 
-        app.exception(BackendException.class, (exception, ctx) ->
-                ctx.status(statusOf(exception.code())).json(Map.of(
-                        "error", exception.code().name().toLowerCase(),
-                        "message", exception.getMessage())));
-
-        app.post("/api/users", ctx -> {
-            RegisterRequest body = ctx.bodyAsClass(RegisterRequest.class);
-            ctx.status(201).json(register.register(body.name()));
-        });
-        app.post("/api/rooms", ctx -> ctx.status(201).json(createRoom.createRoom(token(ctx))));
-        app.get("/api/rooms", ctx -> ctx.json(listOpenRooms.listOpenRooms()));
-        app.post("/api/rooms/join", ctx -> {
-            JoinRequest body = ctx.bodyAsClass(JoinRequest.class);
-            ctx.json(joinRoom.joinRoom(token(ctx), body.code()));
-        });
-        app.get("/api/rooms/{id}", ctx -> ctx.json(getRoom.getRoom(ctx.pathParam("id"))));
+        app.post("/api/users", ctx -> ctx.status(201).json(rooms.register(ctx.bodyAsClass(NameBody.class).name())));
+        app.get("/api/rooms", ctx -> ctx.json(rooms.listOpenRooms()));
+        app.post("/api/rooms", ctx -> ctx.status(201).json(rooms.createRoom(token(ctx))));
+        app.post("/api/rooms/join", ctx -> ctx.json(rooms.joinRoom(token(ctx), ctx.bodyAsClass(CodeBody.class).code())));
+        app.get("/api/rooms/{id}", ctx -> ctx.json(rooms.getRoom(ctx.pathParam("id"))));
+        app.get("/api/rooms/{id}/moves", ctx -> ctx.json(rooms.history(ctx.pathParam("id"))));
         app.post("/api/rooms/{id}/moves", ctx -> {
-            MoveRequest body = ctx.bodyAsClass(MoveRequest.class);
-            RoomView room = makeMove.makeMove(token(ctx), ctx.pathParam("id"), body.from(), body.to(), body.promotion());
-            ctx.json(room);
+            MoveBody move = ctx.bodyAsClass(MoveBody.class);
+            ctx.json(rooms.makeMove(token(ctx), ctx.pathParam("id"), move.from(), move.to(), move.promotion()));
         });
-        app.get("/api/rooms/{id}/moves", ctx -> ctx.json(history.history(ctx.pathParam("id"))));
+        app.post("/api/rooms/{id}/messages", ctx -> ctx.status(201)
+                .json(rooms.sendMessage(token(ctx), ctx.pathParam("id"), ctx.bodyAsClass(TextBody.class).text())));
 
         app.ws("/ws", ws -> {
             ws.onConnect(ctx -> {
                 String roomId = ctx.queryParam("roomId");
                 try {
-                    getRoom.getRoom(roomId);
+                    rooms.getRoom(roomId);
                     realtime.subscribe(roomId, ctx);
-                } catch (BackendException exception) {
-                    ctx.closeSession(4404, exception.getMessage());
+                } catch (BackendException missing) {
+                    ctx.closeSession(4404, missing.getMessage());
                 }
             });
-            ws.onClose(realtime::unsubscribeAll);
+            ws.onClose(realtime::unsubscribe);
         });
         return app;
     }
@@ -92,7 +71,7 @@ public class HttpApi {
         return header != null && header.startsWith("Bearer ") ? header.substring(7).strip() : null;
     }
 
-    private static int statusOf(BackendException.Code code) {
+    private static int status(BackendException.Code code) {
         return switch (code) {
             case INVALID_REQUEST -> 400;
             case UNAUTHORIZED -> 401;

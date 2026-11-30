@@ -117,4 +117,21 @@ class RoomServiceTest {
                 () -> service.makeMove(alice.token(), room.id(), "e2", "e4", "KING"));
         assertEquals(BackendException.Code.INVALID_REQUEST, exception.code());
     }
+
+    @Test
+    void chatIsBroadcastToTheRoomOnlyForItsPlayers() {
+        RoomView room = service.createRoom(alice.token());
+        var message = service.sendMessage(alice.token(), room.id(), "  good luck  ");
+        assertEquals("Alice", message.author());
+        assertEquals("good luck", message.text());
+        assertEquals("chat", events.types.get(events.types.size() - 1));
+
+        RegisteredUser eve = service.register("Eve");
+        BackendException outsider = assertThrows(BackendException.class,
+                () -> service.sendMessage(eve.token(), room.id(), "hello"));
+        assertEquals(BackendException.Code.NOT_PARTICIPANT, outsider.code());
+        BackendException empty = assertThrows(BackendException.class,
+                () -> service.sendMessage(alice.token(), room.id(), "   "));
+        assertEquals(BackendException.Code.INVALID_REQUEST, empty.code());
+    }
 }

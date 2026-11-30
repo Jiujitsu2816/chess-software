@@ -58,13 +58,8 @@ class SqliteRoomRepositoryTest {
     }
 
     @Test
-    void promotionSurvivesReloadAndOldDatabasesAreMigrated(@TempDir Path directory) throws Exception {
-        String file = directory.resolve("old.db").toString();
-        try (var connection = java.sql.DriverManager.getConnection("jdbc:sqlite:" + file);
-             var statement = connection.createStatement()) {
-            statement.executeUpdate("CREATE TABLE moves (room_id TEXT NOT NULL, ply INTEGER NOT NULL, color TEXT NOT NULL,"
-                    + " from_square TEXT NOT NULL, to_square TEXT NOT NULL, played_at TEXT NOT NULL, PRIMARY KEY (room_id, ply))");
-        }
+    void promotionSurvivesReload(@TempDir Path directory) {
+        String file = directory.resolve("promotion.db").toString();
         Database database = new Database(file);
         new SqliteUserRepository(database).save(new User("w", "Alice"), "tok-w");
         new SqliteUserRepository(database).save(new User("b", "Bob"), "tok-b");

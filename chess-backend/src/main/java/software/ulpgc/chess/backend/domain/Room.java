@@ -36,7 +36,7 @@ public class Room {
         this.blackId = blackId;
         this.moves = new ArrayList<>(moves);
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
-        this.game = new ChessGame(Board.initialPosition(), Piece.Color.WHITE);
+        this.game = ChessGame.standard();
         for (Move move : moves) game.move(move.from(), move.to(), move.promotion());
     }
 

@@ -22,17 +22,17 @@ public class ChessGame {
     private Position enPassantTarget;
     private Status status;
 
-    /** Starts from a board; castling rights are inferred from the kings and rooks on their home squares. */
-    public ChessGame(Board board, Piece.Color activeColor) {
-        this(board, activeColor, CastlingRights.inferFrom(board), null);
-    }
-
     public ChessGame(Board board, Piece.Color activeColor, CastlingRights castling, Position enPassantTarget) {
         this.board = Objects.requireNonNull(board, "board");
         this.activeColor = Objects.requireNonNull(activeColor, "activeColor");
         this.castling = Objects.requireNonNull(castling, "castling");
         this.enPassantTarget = enPassantTarget;
         this.status = computeStatus();
+    }
+
+    /** A new game from the standard starting position. */
+    public static ChessGame standard() {
+        return new ChessGame(Board.initialPosition(), Piece.Color.WHITE, CastlingRights.ALL, null);
     }
 
     public static ChessGame fromPosition(ChessPosition position) {

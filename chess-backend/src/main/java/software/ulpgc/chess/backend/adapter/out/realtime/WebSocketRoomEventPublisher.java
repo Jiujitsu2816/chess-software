@@ -1,5 +1,7 @@
 package software.ulpgc.chess.backend.adapter.out.realtime;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.websocket.WsContext;
 import software.ulpgc.chess.backend.application.dto.RoomEvent;
 import software.ulpgc.chess.backend.application.port.out.RoomEventPublisher;
@@ -8,15 +10,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Outbound adapter: keeps the WebSocket connections subscribed to each room and pushes
- * events to them as JSON. Subscribing is done by the web adapter.
- */
+/** Output adapter: remembers which WebSocket connections watch each room and pushes events as JSON. */
 public class WebSocketRoomEventPublisher implements RoomEventPublisher {
     private final Map<String, Set<WsContext>> subscribers = new ConcurrentHashMap<>();
-    private final JsonCodec json;
+    private final ObjectMapper json;
 
-    public WebSocketRoomEventPublisher(JsonCodec json) {
+    public WebSocketRoomEventPublisher(ObjectMapper json) {
         this.json = json;
     }
 
@@ -24,20 +23,19 @@ public class WebSocketRoomEventPublisher implements RoomEventPublisher {
         subscribers.computeIfAbsent(roomId, id -> ConcurrentHashMap.newKeySet()).add(connection);
     }
 
-    public void unsubscribeAll(WsContext connection) {
+    public void unsubscribe(WsContext connection) {
         subscribers.values().forEach(connections -> connections.remove(connection));
     }
 
     @Override
     public void publish(String roomId, RoomEvent event) {
-        String message = json.write(event);
-        for (WsContext connection : subscribers.getOrDefault(roomId, Set.of())) {
-            if (connection.session.isOpen()) connection.send(message);
+        String message;
+        try {
+            message = json.writeValueAsString(event);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException(exception);
         }
-    }
-
-    /** Small indirection so this adapter does not depend on a particular JSON library. */
-    public interface JsonCodec {
-        String write(Object value);
+        for (WsContext connection : subscribers.getOrDefault(roomId, Set.of()))
+            if (connection.session.isOpen()) connection.send(message);
     }
 }

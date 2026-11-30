@@ -35,8 +35,11 @@
 
     <section id="room-panel" class="card room" hidden>
       <div class="room-head">
-        <h2>Room <span id="room-code" class="code"></span></h2>
-        <button id="leave-room" type="button" class="link">Leave</button>
+        <h2>Room <span id="room-code" class="code"></span> <span id="connection" class="badge"></span></h2>
+        <div class="actions">
+          <button id="refresh-room" type="button" class="secondary">Refresh</button>
+          <button id="leave-room" type="button" class="link">Leave</button>
+        </div>
       </div>
       <p id="players"></p>
       <p><strong id="turn"></strong> <span id="you" class="muted"></span></p>
@@ -49,8 +52,20 @@
           <option value="KNIGHT">Knight</option>
         </select>
       </label>
-      <h3>Moves</h3>
-      <ol id="moves" class="moves"></ol>
+      <div class="columns">
+        <div>
+          <h3>Moves</h3>
+          <ol id="moves" class="moves"></ol>
+        </div>
+        <div>
+          <h3>Chat</h3>
+          <ul id="chat" class="chat"></ul>
+          <form id="chat-form" class="row">
+            <input id="chat-text" maxlength="200" placeholder="Message" aria-label="Chat message">
+            <button type="submit">Send</button>
+          </form>
+        </div>
+      </div>
     </section>
 
     <p id="error" class="error" role="alert"></p>
