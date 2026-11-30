@@ -21,7 +21,7 @@ public class ConsoleGame {
 
     public void run() {
         output.println("Chess console prototype. Type help for commands.");
-        output.println("Movement patterns and check/checkmate are not enforced yet.");
+        output.println("Full rules: castling (move the king two squares), en passant, promotion to queen.");
         showBoard();
         while (true) {
             output.print(game.activeColor() + "> ");
@@ -58,7 +58,7 @@ public class ConsoleGame {
                     }
                     case "fen" -> {
                         game.loadFen(argument);
-                        output.println("Position loaded. Special-move metadata is not used by this prototype.");
+                        output.println("Position loaded with its castling rights and en passant square.");
                         showBoard();
                     }
                     case "move" -> move(argument);
@@ -80,7 +80,14 @@ public class ConsoleGame {
         showBoard();
     }
 
-    private void showBoard() { output.print(game.board()); }
+    private void showBoard() {
+        output.print(game.board());
+        switch (game.status()) {
+            case CHECKMATE -> output.println("Checkmate! " + game.activeColor().opposite() + " wins. Type new to play again.");
+            case STALEMATE -> output.println("Stalemate: draw. Type new to play again.");
+            case ONGOING -> { if (game.inCheck()) output.println("Check!"); }
+        }
+    }
 
     private void requireNoArgument(String argument) {
         if (!argument.isEmpty()) throw new IllegalArgumentException("This command takes no arguments");

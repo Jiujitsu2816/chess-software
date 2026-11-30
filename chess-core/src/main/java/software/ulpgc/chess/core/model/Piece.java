@@ -4,7 +4,11 @@ import java.util.Objects;
 
 public class Piece {
     public enum Type { KING, QUEEN, ROOK, BISHOP, KNIGHT, PAWN }
-    public enum Color { WHITE, BLACK }
+    public enum Color {
+        WHITE, BLACK;
+
+        public Color opposite() { return this == WHITE ? BLACK : WHITE; }
+    }
     private final Type type;
     private final Color color;
 

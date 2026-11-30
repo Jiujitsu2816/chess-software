@@ -25,6 +25,21 @@ public class Board {
         return board;
     }
 
+    /** Independent copy, used to try a move without touching the real board. Pieces are immutable. */
+    public Board copy() {
+        Board copy = new Board();
+        for (int row = 0; row < 8; row++)
+            for (int column = 0; column < 8; column++)
+                if (!squares[row][column].isEmpty())
+                    copy.squares[row][column].setPiece(squares[row][column].getPiece());
+        return copy;
+    }
+
+    /** Puts a piece on a square, replacing whatever was there (used for promotion and castling). */
+    void replacePiece(Position position, Piece piece) {
+        getSquare(position).setPiece(piece);
+    }
+
     public Square getSquare(Position position) {
         Objects.requireNonNull(position, "position");
         return squares[position.row()][position.column()];

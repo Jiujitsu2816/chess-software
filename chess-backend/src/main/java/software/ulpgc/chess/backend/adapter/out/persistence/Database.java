@@ -32,11 +32,22 @@ public class Database {
                         color TEXT NOT NULL,
                         from_square TEXT NOT NULL,
                         to_square TEXT NOT NULL,
+                        promotion TEXT,
                         played_at TEXT NOT NULL,
                         PRIMARY KEY (room_id, ply))""");
+            addColumnIfMissing(statement, "moves", "promotion", "TEXT");
         } catch (SQLException exception) {
             throw new IllegalStateException("Cannot initialise database at " + path, exception);
         }
+    }
+
+    /** Small migration for databases created before the column existed. */
+    private static void addColumnIfMissing(Statement statement, String table, String column, String type)
+            throws SQLException {
+        try (var columns = statement.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (columns.next()) if (columns.getString("name").equals(column)) return;
+        }
+        statement.executeUpdate("ALTER TABLE " + table + " ADD COLUMN " + column + " " + type);
     }
 
     public Connection connect() throws SQLException {

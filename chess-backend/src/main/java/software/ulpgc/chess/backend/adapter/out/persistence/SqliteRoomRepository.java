@@ -38,15 +38,16 @@ public class SqliteRoomRepository implements RoomRepository {
                 upsert.executeUpdate();
             }
             try (PreparedStatement insertMove = connection.prepareStatement("""
-                    INSERT OR IGNORE INTO moves (room_id, ply, color, from_square, to_square, played_at)
-                    VALUES (?, ?, ?, ?, ?, ?)""")) {
+                    INSERT OR IGNORE INTO moves (room_id, ply, color, from_square, to_square, promotion, played_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)""")) {
                 for (Move move : room.moves()) {
                     insertMove.setString(1, room.id());
                     insertMove.setInt(2, move.ply());
                     insertMove.setString(3, move.color().name());
                     insertMove.setString(4, move.from().toString());
                     insertMove.setString(5, move.to().toString());
-                    insertMove.setString(6, move.playedAt().toString());
+                    insertMove.setString(6, move.promotion() == null ? null : move.promotion().name());
+                    insertMove.setString(7, move.playedAt().toString());
                     insertMove.addBatch();
                 }
                 insertMove.executeBatch();
@@ -112,6 +113,7 @@ public class SqliteRoomRepository implements RoomRepository {
                             Piece.Color.valueOf(rows.getString("color")),
                             Position.fromNotation(rows.getString("from_square")),
                             Position.fromNotation(rows.getString("to_square")),
+                            rows.getString("promotion") == null ? null : Piece.Type.valueOf(rows.getString("promotion")),
                             Instant.parse(rows.getString("played_at"))));
                 }
             }

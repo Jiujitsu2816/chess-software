@@ -1,6 +1,7 @@
 package software.ulpgc.chess.frontend.application.port;
 
 import software.ulpgc.chess.core.model.Board;
+import software.ulpgc.chess.core.model.ChessGame;
 import software.ulpgc.chess.core.model.Piece;
 import software.ulpgc.chess.core.model.Position;
 
@@ -14,4 +15,6 @@ public interface GameService {
     void move(Position from, Position to);
     Board board();
     Piece.Color activeColor();
+    ChessGame.Status status();
+    boolean inCheck();
 }

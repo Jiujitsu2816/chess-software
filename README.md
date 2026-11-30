@@ -86,19 +86,24 @@ Las peticiones que requieren identidad llevan `Authorization: Bearer <token>`.
 | `GET /api/rooms` | no | — | `200 [{id, code, hostName}]` salas esperando rival |
 | `POST /api/rooms/join` | sí | `{"code": "ABC123"}` | `200 RoomView` |
 | `GET /api/rooms/{id}` | no | — | `200 RoomView` |
-| `POST /api/rooms/{id}/moves` | sí | `{"from": "e2", "to": "e4"}` | `200 RoomView` |
-| `GET /api/rooms/{id}/moves` | no | — | `200 [{ply, color, from, to, playedAt}]` |
+| `POST /api/rooms/{id}/moves` | sí | `{"from": "e2", "to": "e4", "promotion": "QUEEN"}` (`promotion` opcional) | `200 RoomView` |
+| `GET /api/rooms/{id}/moves` | no | — | `200 [{ply, color, from, to, promotion, playedAt}]` |
 | `WS /ws?roomId={id}` | no | — | eventos JSON (abajo) |
 
-`RoomView`: `{id, code, status, white, black, activeColor, placement, moves}`.
-`status` es `WAITING_FOR_OPPONENT` o `IN_PROGRESS`; `placement` es el campo de disposición
-de FEN (ej. `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR`), para que el cliente dibuje el tablero.
+`RoomView`: `{id, code, status, white, black, activeColor, check, result, endReason, placement, moves}`.
+- `status`: `WAITING_FOR_OPPONENT`, `IN_PROGRESS` o `FINISHED`.
+- `check`: `true` si el bando al que le toca mover está en jaque.
+- `result` (`WHITE_WINS`, `BLACK_WINS`, `DRAW`) y `endReason` (`CHECKMATE`, `STALEMATE`): `null` mientras se juega.
+- `placement`: campo de disposición de FEN (ej. `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR`).
 
-Eventos WebSocket (`/ws?roomId=…`): `{"type": "player_joined" | "move_played", "room": RoomView}`.
+Para enrocar se mueve el rey dos casillas (`e1`→`g1`); la torre se mueve sola. Para promocionar,
+`promotion` elige la pieza; si falta, se promociona a dama.
+
+Eventos WebSocket (`/ws?roomId=…`): `{"type": "player_joined" | "move_played" | "game_over", "room": RoomView}`.
 Una conexión a una sala inexistente se cierra con el código 4404.
 
 Códigos de error y estado HTTP: `invalid_request` 400, `unauthorized` 401, `not_participant` 403,
-`room_not_found` 404, `room_full` / `same_player` / `game_not_started` / `not_your_turn` 409,
+`room_not_found` 404, `room_full` / `same_player` / `game_not_started` / `game_over` / `not_your_turn` 409,
 `illegal_move` 422.
 
 ## Arquitectura hexagonal del backend (`chess-backend`)
@@ -144,11 +149,13 @@ falso para el adaptador HTTP.
 ```text
 users(id PK, name, token UNIQUE, created_at)
 rooms(id PK, code UNIQUE, white_id -> users, black_id -> users NULL, created_at)
-moves(room_id -> rooms, ply, color, from_square, to_square, played_at, PK(room_id, ply))
+moves(room_id -> rooms, ply, color, from_square, to_square, promotion NULL, played_at, PK(room_id, ply))
 ```
 
 El tablero no se guarda: se reconstruye desde la posición inicial aplicando los movimientos
-guardados. Así el histórico y la posición no pueden contradecirse.
+guardados con las mismas reglas. Así el histórico y la posición no pueden contradecirse, y el
+estado (jaque, mate, derechos de enroque, captura al paso) se recalcula al cargar.
+Las bases de datos creadas antes de la columna `promotion` se migran solas al arrancar.
 
 ## Conexión de usuarios
 
@@ -158,24 +165,34 @@ guardados. Así el histórico y la posición no pueden contradecirse.
 
 ## Verificación realizada
 
-- `mvn clean install`: 32 tests en `chess-core` (reglas de movimiento, FEN) y 16 en `chess-backend`
-  (dominio, casos de uso con dobles, persistencia tras reabrir la base de datos, API HTTP completa,
-  CORS y códigos de error). Todos pasan.
-- `node --test`: 18 tests del frontend (dominio del tablero, controlador, adaptadores HTTP y WebSocket).
+- `mvn clean install`: 48 tests en `chess-core` (reglas, enroque, al paso, promoción, jaque, mate, ahogado, FEN),
+  23 en `chess-backend` y 3 en `chess-frontend`
+  (dominio, casos de uso con dobles, persistencia y migración, API HTTP completa, CORS y códigos
+  de error). Todos pasan.
+- `node --test`: 22 tests del frontend (dominio del tablero, controlador, adaptadores HTTP y WebSocket).
 - Prueba de extremo a extremo con dos navegadores (Playwright, Chromium): Alice crea sala,
   Bob se une con el código, juegan 4 movimientos por clics y ambos tableros se sincronizan.
   Un movimiento de peón inválido (e4→e6) muestra el mensaje y no cambia el tablero; una pulsación
   fuera de turno se rechaza en la interfaz.
+- Segunda prueba con dos navegadores: enroque corto con clics (rey a g1, torre a f1 en ambos tableros)
+  y mate del loco; los dos ven "Checkmate: Black wins" y no se puede seguir moviendo.
 - Reinicio del backend: la partida y sus movimientos siguen disponibles en `GET /api/rooms/{id}/moves`.
 
 ## Reglas de ajedrez: qué se valida y qué no
 
-Implementado (`chess-core`, `MoveRules`): patrones de todas las piezas, caminos bloqueados,
-capturas, no capturar piezas propias, peón con doble avance inicial y captura diagonal, turnos.
+Implementado en `chess-core` (`MoveRules` y `ChessGame`), y aplicado por el backend:
 
-Límites explícitos: no se detecta jaque ni mate; se acepta cualquier movimiento aunque deje
-al propio rey en jaque. No hay enroque, captura al paso, promoción (un peón que llega a la
-última fila se queda como peón) ni tablas por regla.
+- Movimiento de todas las piezas, caminos bloqueados, capturas y turnos.
+- **No se puede dejar el propio rey en jaque**: se rechazan los movimientos de piezas clavadas
+  y los que ignoran un jaque. Por eso el rey nunca puede ser capturado.
+- **Enroque** corto y largo: rey y torre sin mover, casillas intermedias vacías, y el rey no puede
+  estar en jaque ni pasar o caer en una casilla atacada.
+- **Captura al paso**, solo inmediatamente después del avance doble.
+- **Promoción** a dama, torre, alfil o caballo (dama por defecto).
+- **Fin de partida**: jaque mate (gana el que da mate) y ahogado (tablas). Después no se aceptan movimientos.
+
+No implementado: tablas por regla de 50 movimientos, triple repetición o material insuficiente,
+abandono y oferta de tablas.
 
 ## Límites conocidos
 

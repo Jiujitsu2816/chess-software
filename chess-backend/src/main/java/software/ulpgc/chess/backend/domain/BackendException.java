@@ -4,7 +4,7 @@ package software.ulpgc.chess.backend.domain;
 public class BackendException extends RuntimeException {
     public enum Code {
         INVALID_REQUEST, UNAUTHORIZED, ROOM_NOT_FOUND, ROOM_FULL, SAME_PLAYER,
-        NOT_PARTICIPANT, GAME_NOT_STARTED, NOT_YOUR_TURN, ILLEGAL_MOVE
+        NOT_PARTICIPANT, GAME_NOT_STARTED, GAME_OVER, NOT_YOUR_TURN, ILLEGAL_MOVE
     }
 
     private final Code code;

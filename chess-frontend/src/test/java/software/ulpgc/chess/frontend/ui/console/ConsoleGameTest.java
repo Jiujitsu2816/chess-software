@@ -2,6 +2,7 @@ package software.ulpgc.chess.frontend.ui.console;
 
 import org.junit.jupiter.api.Test;
 import software.ulpgc.chess.core.model.Board;
+import software.ulpgc.chess.core.model.ChessGame;
 import software.ulpgc.chess.core.model.Piece;
 import software.ulpgc.chess.core.model.Position;
 import software.ulpgc.chess.frontend.application.port.GameService;
@@ -26,6 +27,8 @@ class ConsoleGameTest {
         @Override public void move(Position from, Position to) { moves.add(from + "-" + to); }
         @Override public Board board() { return new Board(); }
         @Override public Piece.Color activeColor() { return Piece.Color.WHITE; }
+        @Override public ChessGame.Status status() { return ChessGame.Status.ONGOING; }
+        @Override public boolean inCheck() { return false; }
     }
 
     @Test
@@ -52,5 +55,14 @@ class ConsoleGameTest {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         new ConsoleGame(new Scanner(commands), new PrintStream(bytes, true), service).run();
         return bytes.toString();
+    }
+
+    @Test
+    void localAdapterReportsCheckmate() {
+        GameService local = new software.ulpgc.chess.frontend.adapter.local.LocalGameService(
+                new software.ulpgc.chess.core.notation.FenDeserializer());
+        String output = run(local, "f2 f3\ne7 e5\ng2 g4\nd8 h4\na2 a3\nquit\n");
+        assertTrue(output.contains("Checkmate! BLACK wins."));
+        assertTrue(output.contains("Error: The game is over"));
     }
 }

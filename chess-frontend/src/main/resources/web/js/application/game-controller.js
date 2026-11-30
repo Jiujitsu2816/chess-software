@@ -15,6 +15,7 @@ export class GameController {
     room: null,         // latest RoomView
     selected: null,     // square chosen by the user, e.g. "e2"
     openRooms: [],
+    promotion: "QUEEN", // piece chosen when a pawn reaches the last rank
     error: null,
     busy: false,
   };
@@ -44,6 +45,20 @@ export class GameController {
   canMove() {
     const { room } = this.#state;
     return Boolean(room) && room.status === "IN_PROGRESS" && room.activeColor === this.myColor();
+  }
+
+  /** Result text once the game is over, or null. */
+  outcome() {
+    const { room } = this.#state;
+    if (!room || room.status !== "FINISHED") return null;
+    if (room.result === "DRAW") return "Stalemate: draw";
+    const winner = room.result === "WHITE_WINS" ? "White" : "Black";
+    return `Checkmate: ${winner} wins`;
+  }
+
+  setPromotion(piece) {
+    if (["QUEEN", "ROOK", "BISHOP", "KNIGHT"].includes(piece)) this.#state.promotion = piece;
+    this.#changed();
   }
 
   async register(name) {
@@ -85,7 +100,7 @@ export class GameController {
     const ownPiece = owner !== null && owner === this.myColor();
     if (!this.#state.selected || ownPiece) {
       if (!ownPiece) return;
-      if (!this.canMove()) return this.#fail(room.status === "IN_PROGRESS" ? "It is not your turn" : "Wait for an opponent");
+      if (!this.canMove()) return this.#fail(this.#whyCannotMove(room));
       this.#state.selected = square;
       this.#changed();
       return;
@@ -94,7 +109,8 @@ export class GameController {
     this.#state.selected = null;
     if (from === square) return this.#changed();
     await this.#run(async () => {
-      this.#state.room = await this.#service.makeMove(this.#state.session.token, room.id, from, square);
+      this.#state.room = await this.#service.makeMove(
+        this.#state.session.token, room.id, from, square, this.#state.promotion);
     });
   }
 
@@ -113,6 +129,12 @@ export class GameController {
     this.#state.room = null;
     this.#state.selected = null;
     this.#changed();
+  }
+
+  #whyCannotMove(room) {
+    if (room.status === "FINISHED") return "The game is over";
+    if (room.status === "WAITING_FOR_OPPONENT") return "Wait for an opponent";
+    return "It is not your turn";
   }
 
   #attach(room) {

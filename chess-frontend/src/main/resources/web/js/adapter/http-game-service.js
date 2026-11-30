@@ -36,8 +36,9 @@ export class HttpGameService {
     return this.#request("GET", `/api/rooms/${encodeURIComponent(roomId)}`);
   }
 
-  makeMove(token, roomId, from, to) {
-    return this.#request("POST", `/api/rooms/${encodeURIComponent(roomId)}/moves`, { token, body: { from, to } });
+  makeMove(token, roomId, from, to, promotion) {
+    const body = promotion ? { from, to, promotion } : { from, to };
+    return this.#request("POST", `/api/rooms/${encodeURIComponent(roomId)}/moves`, { token, body });
   }
 
   history(roomId) {

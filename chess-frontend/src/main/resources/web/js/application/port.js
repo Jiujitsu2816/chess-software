@@ -7,7 +7,7 @@
 //   joinRoom(token, code)               -> Promise<RoomView>
 //   listRooms()                         -> Promise<RoomSummary[]>
 //   getRoom(roomId)                     -> Promise<RoomView>
-//   makeMove(token, roomId, from, to)   -> Promise<RoomView>
+//   makeMove(token, roomId, from, to, promotion?) -> Promise<RoomView>  // promotion: QUEEN|ROOK|BISHOP|KNIGHT
 //   history(roomId)                     -> Promise<MoveView[]>
 // }
 //

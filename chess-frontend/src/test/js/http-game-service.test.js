@@ -39,3 +39,12 @@ test("reports an unreachable backend in plain language", async () => {
   const service = new HttpGameService("http://localhost:1", async () => { throw new TypeError("fetch failed"); });
   await assert.rejects(service.listRooms(), /Cannot reach the backend/);
 });
+
+test("includes the promotion piece only when given", async () => {
+  const { requests, fetchImpl } = fakeFetch(200, {});
+  const service = new HttpGameService("http://localhost:7070", fetchImpl);
+  await service.makeMove("tok", "r1", "b7", "a8", "KNIGHT");
+  await service.makeMove("tok", "r1", "e2", "e4");
+  assert.deepEqual(JSON.parse(requests[0].options.body), { from: "b7", to: "a8", promotion: "KNIGHT" });
+  assert.deepEqual(JSON.parse(requests[1].options.body), { from: "e2", to: "e4" });
+});

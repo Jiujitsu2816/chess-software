@@ -81,7 +81,7 @@ test("first click selects own piece, second click sends the move with the room i
   assert.equal(controller.state.selected, "e2");
   await controller.clickSquare("e4");
   const move = service.calls.find(([name]) => name === "makeMove");
-  assert.deepEqual(move, ["makeMove", "t1", "r1", "e2", "e4"]);
+  assert.deepEqual(move, ["makeMove", "t1", "r1", "e2", "e4", "QUEEN"]);
   assert.equal(controller.state.selected, null);
 });
 
@@ -153,4 +153,37 @@ test("clicking an opponent piece is ignored", async () => {
 
 test("the controller refuses a service that lacks a port method", () => {
   assert.throws(() => new GameController({ service: { register() {} }, events: fakeEvents() }), /lacks/);
+});
+
+test("the chosen promotion piece is sent with the move", async () => {
+  const service = fakeService({ joinRoom: room() });
+  const { controller } = controllerWith(service);
+  await controller.register("Alice");
+  await controller.joinRoom("ROOM01");
+  controller.setPromotion("KNIGHT");
+  await controller.clickSquare("e2");
+  await controller.clickSquare("e4");
+  const move = service.calls.find(([name]) => name === "makeMove");
+  assert.equal(move[5], "KNIGHT");
+});
+
+test("a finished game blocks moves and reports the winner", async () => {
+  const finished = room({ status: "FINISHED", result: "BLACK_WINS", endReason: "CHECKMATE", check: true });
+  const service = fakeService({ joinRoom: finished });
+  const { controller } = controllerWith(service);
+  await controller.register("Alice");
+  await controller.joinRoom("ROOM01");
+  assert.equal(controller.outcome(), "Checkmate: Black wins");
+  assert.equal(controller.canMove(), false);
+  await controller.clickSquare("e2");
+  assert.equal(controller.state.error, "The game is over");
+  assert.equal(service.calls.filter(([name]) => name === "makeMove").length, 0);
+});
+
+test("stalemate is reported as a draw", async () => {
+  const service = fakeService({ joinRoom: room({ status: "FINISHED", result: "DRAW", endReason: "STALEMATE" }) });
+  const { controller } = controllerWith(service);
+  await controller.register("Alice");
+  await controller.joinRoom("ROOM01");
+  assert.equal(controller.outcome(), "Stalemate: draw");
 });

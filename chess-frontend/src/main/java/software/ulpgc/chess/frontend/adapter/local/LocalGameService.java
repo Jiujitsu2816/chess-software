@@ -26,7 +26,7 @@ public class LocalGameService implements GameService {
     @Override
     public void loadFen(String fen) {
         ChessPosition position = deserializer.deserialize(fen);
-        game = new ChessGame(position.board(), position.activeColor());
+        game = ChessGame.fromPosition(position);
     }
 
     @Override
@@ -37,4 +37,10 @@ public class LocalGameService implements GameService {
 
     @Override
     public Piece.Color activeColor() { return game.getActiveColor(); }
+
+    @Override
+    public ChessGame.Status status() { return game.getStatus(); }
+
+    @Override
+    public boolean inCheck() { return game.isInCheck(); }
 }

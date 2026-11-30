@@ -44,8 +44,8 @@ class RoomServiceTest {
         assertEquals("IN_PROGRESS", joined.status());
         assertEquals("Bob", joined.black().name());
 
-        service.makeMove(alice.token(), room.id(), "e2", "e4");
-        RoomView after = service.makeMove(bob.token(), room.id(), "e7", "e5");
+        service.makeMove(alice.token(), room.id(), "e2", "e4", null);
+        RoomView after = service.makeMove(bob.token(), room.id(), "e7", "e5", null);
         assertEquals("WHITE", after.activeColor());
         assertEquals("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR", after.placement());
         assertEquals(2, service.history(room.id()).size());
@@ -76,7 +76,7 @@ class RoomServiceTest {
         RoomView room = service.createRoom(alice.token());
         service.joinRoom(bob.token(), room.code());
         BackendException square = assertThrows(BackendException.class,
-                () -> service.makeMove(alice.token(), room.id(), "e9", "e4"));
+                () -> service.makeMove(alice.token(), room.id(), "e9", "e4", null));
         assertEquals(BackendException.Code.INVALID_REQUEST, square.code());
         BackendException name = assertThrows(BackendException.class, () -> service.register("   "));
         assertEquals(BackendException.Code.INVALID_REQUEST, name.code());
@@ -87,7 +87,34 @@ class RoomServiceTest {
         RoomView room = service.createRoom(alice.token());
         service.joinRoom(bob.token(), room.code());
         int before = events.types.size();
-        assertThrows(BackendException.class, () -> service.makeMove(alice.token(), room.id(), "e2", "e5"));
+        assertThrows(BackendException.class, () -> service.makeMove(alice.token(), room.id(), "e2", "e5", null));
         assertEquals(before, events.types.size());
+    }
+
+    @Test
+    void checkmateIsReportedInTheViewAndAsGameOverEvent() {
+        RoomView room = service.createRoom(alice.token());
+        service.joinRoom(bob.token(), room.code());
+        service.makeMove(alice.token(), room.id(), "f2", "f3", null);
+        service.makeMove(bob.token(), room.id(), "e7", "e5", null);
+        service.makeMove(alice.token(), room.id(), "g2", "g4", null);
+        RoomView mate = service.makeMove(bob.token(), room.id(), "d8", "h4", null);
+        assertEquals("FINISHED", mate.status());
+        assertEquals("BLACK_WINS", mate.result());
+        assertEquals("CHECKMATE", mate.endReason());
+        assertTrue(mate.check());
+        assertEquals("game_over", events.types.get(events.types.size() - 1));
+        BackendException over = assertThrows(BackendException.class,
+                () -> service.makeMove(alice.token(), room.id(), "a2", "a3", null));
+        assertEquals(BackendException.Code.GAME_OVER, over.code());
+    }
+
+    @Test
+    void rejectsUnknownPromotionPiece() {
+        RoomView room = service.createRoom(alice.token());
+        service.joinRoom(bob.token(), room.code());
+        BackendException exception = assertThrows(BackendException.class,
+                () -> service.makeMove(alice.token(), room.id(), "e2", "e4", "KING"));
+        assertEquals(BackendException.Code.INVALID_REQUEST, exception.code());
     }
 }

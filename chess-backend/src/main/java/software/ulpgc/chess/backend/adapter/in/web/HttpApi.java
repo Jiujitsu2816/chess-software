@@ -17,7 +17,7 @@ import java.util.Map;
 public class HttpApi {
     private record RegisterRequest(String name) {}
     private record JoinRequest(String code) {}
-    private record MoveRequest(String from, String to) {}
+    private record MoveRequest(String from, String to, String promotion) {}
 
     private final RegisterUserUseCase register;
     private final CreateRoomUseCase createRoom;
@@ -67,7 +67,7 @@ public class HttpApi {
         app.get("/api/rooms/{id}", ctx -> ctx.json(getRoom.getRoom(ctx.pathParam("id"))));
         app.post("/api/rooms/{id}/moves", ctx -> {
             MoveRequest body = ctx.bodyAsClass(MoveRequest.class);
-            RoomView room = makeMove.makeMove(token(ctx), ctx.pathParam("id"), body.from(), body.to());
+            RoomView room = makeMove.makeMove(token(ctx), ctx.pathParam("id"), body.from(), body.to(), body.promotion());
             ctx.json(room);
         });
         app.get("/api/rooms/{id}/moves", ctx -> ctx.json(history.history(ctx.pathParam("id"))));
@@ -98,7 +98,7 @@ public class HttpApi {
             case UNAUTHORIZED -> 401;
             case NOT_PARTICIPANT -> 403;
             case ROOM_NOT_FOUND -> 404;
-            case ROOM_FULL, SAME_PLAYER, GAME_NOT_STARTED, NOT_YOUR_TURN -> 409;
+            case ROOM_FULL, SAME_PLAYER, GAME_NOT_STARTED, GAME_OVER, NOT_YOUR_TURN -> 409;
             case ILLEGAL_MOVE -> 422;
         };
     }

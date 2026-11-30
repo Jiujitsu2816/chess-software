@@ -7,6 +7,7 @@ import software.ulpgc.chess.backend.application.port.out.RoomEventPublisher;
 import software.ulpgc.chess.backend.application.port.out.RoomRepository;
 import software.ulpgc.chess.backend.application.port.out.UserRepository;
 import software.ulpgc.chess.backend.domain.BackendException;
+import software.ulpgc.chess.backend.domain.GameStatus;
 import software.ulpgc.chess.backend.domain.Move;
 import software.ulpgc.chess.backend.domain.Room;
 import software.ulpgc.chess.backend.domain.User;
@@ -79,15 +80,16 @@ public class RoomService implements RegisterUserUseCase, CreateRoomUseCase, Join
     }
 
     @Override
-    public RoomView makeMove(String token, String roomId, String from, String to) {
+    public RoomView makeMove(String token, String roomId, String from, String to, String promotion) {
         User player = authenticate(token);
         Room room = findRoom(roomId);
         Position origin = parseSquare(from);
         Position destination = parseSquare(to);
-        room.play(player.id(), origin, destination, clock.instant());
+        room.play(player.id(), origin, destination, parsePromotion(promotion), clock.instant());
         rooms.save(room);
         RoomView view = view(room);
-        events.publish(room.id(), new RoomEvent("move_played", view));
+        String type = room.status() == GameStatus.FINISHED ? "game_over" : "move_played";
+        events.publish(room.id(), new RoomEvent(type, view));
         return view;
     }
 
@@ -134,6 +136,18 @@ public class RoomService implements RegisterUserUseCase, CreateRoomUseCase, Join
         return Position.fromNotation(notation);
     }
 
+    private Piece.Type parsePromotion(String promotion) {
+        if (promotion == null || promotion.isBlank()) return null;
+        return switch (promotion.strip().toUpperCase(Locale.ROOT)) {
+            case "QUEEN" -> Piece.Type.QUEEN;
+            case "ROOK" -> Piece.Type.ROOK;
+            case "BISHOP" -> Piece.Type.BISHOP;
+            case "KNIGHT" -> Piece.Type.KNIGHT;
+            default -> throw new BackendException(INVALID_REQUEST,
+                    "Promotion must be QUEEN, ROOK, BISHOP or KNIGHT, got: " + promotion);
+        };
+    }
+
     private RoomView view(Room room) {
         return new RoomView(
                 room.id(),
@@ -142,13 +156,16 @@ public class RoomService implements RegisterUserUseCase, CreateRoomUseCase, Join
                 player(room.whiteId()),
                 room.blackId() == null ? null : player(room.blackId()),
                 room.activeColor().name(),
+                room.inCheck(),
+                room.result().map(Enum::name).orElse(null),
+                room.endReason().map(Enum::name).orElse(null),
                 FenSerializer.placement(room.board()),
                 room.moves().stream().map(this::moveView).toList());
     }
 
     private MoveView moveView(Move move) {
-        return new MoveView(move.ply(), move.color().name(), move.from().toString(),
-                move.to().toString(), move.playedAt().toString());
+        return new MoveView(move.ply(), move.color().name(), move.from().toString(), move.to().toString(),
+                move.promotion() == null ? null : move.promotion().name(), move.playedAt().toString());
     }
 
     private PlayerView player(String userId) {

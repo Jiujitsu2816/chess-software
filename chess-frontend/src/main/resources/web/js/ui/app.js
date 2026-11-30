@@ -33,6 +33,7 @@ $("join-form").addEventListener("submit", (event) => {
 });
 $("refresh-rooms").addEventListener("click", () => controller.refreshRooms());
 $("leave-room").addEventListener("click", () => controller.leaveRoom());
+$("promotion").addEventListener("change", (event) => controller.setPromotion(event.target.value));
 
 function render(state) {
   $("who").textContent = state.session ? `Signed in as ${state.session.name}` : "Not signed in";
@@ -47,16 +48,22 @@ function render(state) {
     $("players").textContent =
       `White: ${room.white?.name ?? "-"}   Black: ${room.black?.name ?? "waiting for an opponent"}`;
     const mine = controller.myColor();
-    $("turn").textContent = room.status !== "IN_PROGRESS"
-      ? "Share the room code. The game starts when a second player joins."
-      : controller.canMove() ? "Your turn" : `Waiting for ${room.activeColor.toLowerCase()}`;
+    const outcome = controller.outcome();
+    const check = room.check && !outcome ? " Check!" : "";
+    $("turn").textContent = outcome
+      ?? (room.status === "WAITING_FOR_OPPONENT"
+        ? "Share the room code. The game starts when a second player joins."
+        : (controller.canMove() ? "Your turn." : `Waiting for ${room.activeColor.toLowerCase()}.`) + check);
+    $("room-panel").classList.toggle("finished", Boolean(outcome));
+    $("room-panel").classList.toggle("in-check", Boolean(check));
+    $("promotion").value = state.promotion;
     $("you").textContent = mine ? `You play ${mine.toLowerCase()}` : "You are spectating";
     renderBoard($("board"), room.placement, {
       selected: state.selected,
       onSquareClick: (square) => controller.clickSquare(square),
     });
     $("moves").innerHTML = room.moves.length
-      ? room.moves.map((move) => `<li>${move.color.toLowerCase()} ${move.from}-${move.to}</li>`).join("")
+      ? room.moves.map((move) => `<li>${move.color.toLowerCase()} ${describeMove(move)}</li>`).join("")
       : "<li>No moves yet</li>";
   }
 
@@ -72,6 +79,13 @@ function renderRooms(rooms, signedIn) {
     : "<li>No open rooms right now</li>";
   list.querySelectorAll("button[data-code]").forEach((button) =>
     button.addEventListener("click", () => controller.joinRoom(button.dataset.code)));
+}
+
+const PROMOTION_LETTER = { QUEEN: "Q", ROOK: "R", BISHOP: "B", KNIGHT: "N" };
+
+function describeMove(move) {
+  const base = `${move.from}-${move.to}`;
+  return move.promotion ? `${base}=${PROMOTION_LETTER[move.promotion]}` : base;
 }
 
 function escapeHtml(text) {
