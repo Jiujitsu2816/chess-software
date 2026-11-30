@@ -1,0 +1,93 @@
+package software.ulpgc.chess.backend.application;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import software.ulpgc.chess.backend.application.dto.RegisteredUser;
+import software.ulpgc.chess.backend.application.dto.RoomView;
+import software.ulpgc.chess.backend.application.service.RoomService;
+import software.ulpgc.chess.backend.domain.BackendException;
+import software.ulpgc.chess.backend.fake.InMemoryRoomRepository;
+import software.ulpgc.chess.backend.fake.InMemoryUserRepository;
+import software.ulpgc.chess.backend.fake.RecordingEventPublisher;
+import software.ulpgc.chess.backend.fake.SequentialIdGenerator;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Use-case tests with doubles of every output port: no HTTP, no database. */
+class RoomServiceTest {
+    private RoomService service;
+    private RecordingEventPublisher events;
+    private RegisteredUser alice;
+    private RegisteredUser bob;
+
+    @BeforeEach
+    void setUp() {
+        events = new RecordingEventPublisher();
+        Clock clock = Clock.fixed(Instant.parse("2026-01-01T10:00:00Z"), ZoneOffset.UTC);
+        service = new RoomService(new InMemoryUserRepository(), new InMemoryRoomRepository(), events,
+                new SequentialIdGenerator(), clock);
+        alice = service.register("Alice");
+        bob = service.register("Bob");
+    }
+
+    @Test
+    void createJoinPlayAndReadHistory() {
+        RoomView room = service.createRoom(alice.token());
+        assertEquals("WAITING_FOR_OPPONENT", room.status());
+        assertEquals("ROOM01", room.code());
+
+        RoomView joined = service.joinRoom(bob.token(), "room01");
+        assertEquals("IN_PROGRESS", joined.status());
+        assertEquals("Bob", joined.black().name());
+
+        service.makeMove(alice.token(), room.id(), "e2", "e4");
+        RoomView after = service.makeMove(bob.token(), room.id(), "e7", "e5");
+        assertEquals("WHITE", after.activeColor());
+        assertEquals("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR", after.placement());
+        assertEquals(2, service.history(room.id()).size());
+        assertEquals(java.util.List.of("player_joined", "move_played", "move_played"), events.types);
+    }
+
+    @Test
+    void listsOnlyRoomsWaitingForAnOpponent() {
+        RoomView open = service.createRoom(alice.token());
+        RoomView full = service.createRoom(alice.token());
+        service.joinRoom(bob.token(), full.code());
+        assertEquals(1, service.listOpenRooms().size());
+        assertEquals(open.id(), service.listOpenRooms().get(0).id());
+    }
+
+    @Test
+    void rejectsUnknownTokenAndUnknownRoom() {
+        BackendException badToken = assertThrows(BackendException.class, () -> service.createRoom("nope"));
+        assertEquals(BackendException.Code.UNAUTHORIZED, badToken.code());
+        BackendException badRoom = assertThrows(BackendException.class, () -> service.getRoom("missing"));
+        assertEquals(BackendException.Code.ROOM_NOT_FOUND, badRoom.code());
+        BackendException badCode = assertThrows(BackendException.class, () -> service.joinRoom(bob.token(), "ZZZZZZ"));
+        assertEquals(BackendException.Code.ROOM_NOT_FOUND, badCode.code());
+    }
+
+    @Test
+    void rejectsMalformedSquaresAndNames() {
+        RoomView room = service.createRoom(alice.token());
+        service.joinRoom(bob.token(), room.code());
+        BackendException square = assertThrows(BackendException.class,
+                () -> service.makeMove(alice.token(), room.id(), "e9", "e4"));
+        assertEquals(BackendException.Code.INVALID_REQUEST, square.code());
+        BackendException name = assertThrows(BackendException.class, () -> service.register("   "));
+        assertEquals(BackendException.Code.INVALID_REQUEST, name.code());
+    }
+
+    @Test
+    void failedMoveDoesNotPublishEvent() {
+        RoomView room = service.createRoom(alice.token());
+        service.joinRoom(bob.token(), room.code());
+        int before = events.types.size();
+        assertThrows(BackendException.class, () -> service.makeMove(alice.token(), room.id(), "e2", "e5"));
+        assertEquals(before, events.types.size());
+    }
+}

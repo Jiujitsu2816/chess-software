@@ -1,8 +1,10 @@
 package software.ulpgc.chess.core.model;
 
+import software.ulpgc.chess.core.rules.MoveRules;
+
 import java.util.Objects;
 
-/** Manages the board and alternating turns for the console prototype. */
+/** Board plus alternating turns. Each move is checked by MoveRules before it is applied. */
 public class ChessGame {
     private final Board board;
     private Piece.Color activeColor;
@@ -20,6 +22,7 @@ public class ChessGame {
         if (piece == null) throw new IllegalArgumentException("No piece at " + from);
         if (piece.getColor() != activeColor)
             throw new IllegalArgumentException("It is " + activeColor + "'s turn");
+        MoveRules.validate(board, from, to);
         board.movePiece(from, to);
         activeColor = activeColor == Piece.Color.WHITE ? Piece.Color.BLACK : Piece.Color.WHITE;
     }
