@@ -8,6 +8,9 @@ import java.util.List;
 public interface RoomUseCases {
     RegisteredUser register(String name);
 
+    /** The user behind a token, so a live connection knows who is online. */
+    PlayerView identify(String token);
+
     RoomView createRoom(String token);
 
     RoomView joinRoom(String token, String code);
@@ -17,7 +20,8 @@ public interface RoomUseCases {
 
     RoomView getRoom(String roomId);
 
-    List<RoomSummary> listOpenRooms();
+    /** Recent rooms of any status: join the waiting ones, open the others to watch or review them. */
+    List<RoomSummary> listRooms();
 
     List<MoveView> history(String roomId);
 

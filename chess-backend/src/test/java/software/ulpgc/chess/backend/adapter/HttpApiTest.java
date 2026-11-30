@@ -104,6 +104,65 @@ class HttpApiTest {
         assertEquals(ORIGIN, response.headers().firstValue("Access-Control-Allow-Origin").orElse(""));
     }
 
+    @Test
+    void malformedOrIncompleteRequestsUseTheContractErrorFormat() throws Exception {
+        assertEquals("invalid_request", post("/api/users", "{not json", null, 400).get("error").asText());
+        String token = post("/api/users", "{\"name\":\"Alice\"}", null, 201).get("token").asText();
+        assertEquals("invalid_request", post("/api/rooms/join", "{}", token, 400).get("error").asText());
+        String roomId = post("/api/rooms", null, token, 201).get("id").asText();
+        assertEquals("invalid_request",
+                post("/api/rooms/" + roomId + "/moves", "{\"from\":\"e2\"}", token, 400).get("error").asText());
+    }
+
+    @Test
+    void presenceTellsTheRoomWhoIsConnected() throws Exception {
+        JsonNode alice = post("/api/users", "{\"name\":\"Alice\"}", null, 201);
+        JsonNode bob = post("/api/users", "{\"name\":\"Bob\"}", null, 201);
+        String roomId = post("/api/rooms", null, alice.get("token").asText(), 201).get("id").asText();
+        post("/api/rooms/join", "{\"code\":\"ROOM01\"}", bob.get("token").asText(), 200);
+
+        var aliceInbox = new java.util.concurrent.LinkedBlockingQueue<String>();
+        java.net.http.WebSocket aliceSocket = connect(roomId, alice.get("token").asText(), aliceInbox);
+        assertEquals(java.util.List.of(alice.get("id").asText()), online(aliceInbox));
+
+        java.net.http.WebSocket bobSocket = connect(roomId, bob.get("token").asText(), new java.util.concurrent.LinkedBlockingQueue<>());
+        assertEquals(java.util.Set.of(alice.get("id").asText(), bob.get("id").asText()),
+                java.util.Set.copyOf(online(aliceInbox)));
+
+        bobSocket.sendClose(java.net.http.WebSocket.NORMAL_CLOSURE, "bye").join();
+        assertEquals(java.util.List.of(alice.get("id").asText()), online(aliceInbox), "Bob is reported offline");
+        aliceSocket.sendClose(java.net.http.WebSocket.NORMAL_CLOSURE, "bye").join();
+    }
+
+    private java.net.http.WebSocket connect(String roomId, String token,
+                                            java.util.concurrent.BlockingQueue<String> inbox) {
+        return client.newWebSocketBuilder().buildAsync(
+                URI.create(base.replace("http", "ws") + "/ws?roomId=" + roomId + "&token=" + token),
+                new java.net.http.WebSocket.Listener() {
+                    @Override
+                    public java.util.concurrent.CompletionStage<?> onText(java.net.http.WebSocket socket,
+                                                                         CharSequence data, boolean last) {
+                        inbox.add(data.toString());
+                        socket.request(1);
+                        return null;
+                    }
+                }).join();
+    }
+
+    /** Next presence event from the inbox, as the list of online user ids. */
+    private java.util.List<String> online(java.util.concurrent.BlockingQueue<String> inbox) throws Exception {
+        while (true) {
+            String message = inbox.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertNotNull(message, "expected a presence event");
+            JsonNode event = mapper.readTree(message);
+            if (event.get("type").asText().equals("presence")) {
+                java.util.List<String> ids = new java.util.ArrayList<>();
+                event.get("online").forEach(id -> ids.add(id.asText()));
+                return ids;
+            }
+        }
+    }
+
     private JsonNode get(String path, int expectedStatus) throws Exception {
         return send(HttpRequest.newBuilder(URI.create(base + path)).GET(), expectedStatus);
     }

@@ -5,8 +5,9 @@ export class RoomEventsAdapter {
     this.WebSocketImpl = WebSocketImpl;
   }
 
-  connect(roomId, onEvent, onClose = () => {}) {
-    const socket = new this.WebSocketImpl(`${this.wsUrl}?roomId=${encodeURIComponent(roomId)}`);
+  connect(roomId, token, onEvent, onClose = () => {}) {
+    const query = new URLSearchParams({ roomId, ...(token ? { token } : {}) });
+    const socket = new this.WebSocketImpl(`${this.wsUrl}?${query}`);
     let closedByUs = false;
     socket.onmessage = (message) => {
       try {

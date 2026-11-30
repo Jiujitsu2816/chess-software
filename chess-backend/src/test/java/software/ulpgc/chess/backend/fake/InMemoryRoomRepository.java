@@ -18,9 +18,9 @@ public class InMemoryRoomRepository implements RoomRepository {
     @Override public Optional<Room> findByCode(String code) {
         return rooms.values().stream().filter(room -> room.code().equals(code)).findFirst();
     }
-    @Override public List<Room> findWaiting() {
-        List<Room> waiting = new ArrayList<>();
-        for (Room room : rooms.values()) if (room.blackId() == null) waiting.add(room);
-        return waiting;
+    @Override public List<Room> findRecent(int limit) {
+        List<Room> newestFirst = new ArrayList<>(rooms.values());
+        java.util.Collections.reverse(newestFirst);
+        return newestFirst.stream().limit(limit).toList();
     }
 }

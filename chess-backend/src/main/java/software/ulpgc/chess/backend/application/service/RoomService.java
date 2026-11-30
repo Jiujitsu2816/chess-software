@@ -22,6 +22,7 @@ import static software.ulpgc.chess.backend.domain.BackendException.Code.*;
 public class RoomService implements RoomUseCases {
     private static final int MAX_NAME = 30;
     private static final int MAX_MESSAGE = 200;
+    private static final int ROOM_LIST_SIZE = 20;
     private static final Set<String> PROMOTIONS = Set.of("QUEEN", "ROOK", "BISHOP", "KNIGHT");
 
     private final UserRepository users;
@@ -49,6 +50,12 @@ public class RoomService implements RoomUseCases {
     }
 
     @Override
+    public PlayerView identify(String token) {
+        User user = authenticate(token);
+        return new PlayerView(user.id(), user.name());
+    }
+
+    @Override
     public RoomView createRoom(String token) {
         User host = authenticate(token);
         String code;
@@ -61,7 +68,7 @@ public class RoomService implements RoomUseCases {
     @Override
     public RoomView joinRoom(String token, String code) {
         User guest = authenticate(token);
-        String normalized = code == null ? "" : code.strip().toUpperCase(Locale.ROOT);
+        String normalized = requireText(code, 6, "Room code").toUpperCase(Locale.ROOT);
         Room room = rooms.findByCode(normalized)
                 .orElseThrow(() -> new BackendException(ROOM_NOT_FOUND, "No room with code " + normalized));
         room.join(guest.id());
@@ -82,9 +89,10 @@ public class RoomService implements RoomUseCases {
     }
 
     @Override
-    public List<RoomSummary> listOpenRooms() {
-        return rooms.findWaiting().stream()
-                .map(room -> new RoomSummary(room.id(), room.code(), name(room.whiteId())))
+    public List<RoomSummary> listRooms() {
+        return rooms.findRecent(ROOM_LIST_SIZE).stream()
+                .map(room -> new RoomSummary(room.id(), room.code(), room.status().name(), name(room.whiteId()),
+                        room.blackId() == null ? null : name(room.blackId()), room.moves().size()))
                 .toList();
     }
 

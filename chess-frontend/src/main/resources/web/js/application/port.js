@@ -6,11 +6,11 @@
 //   register(name)                                -> { id, name, token }
 //   createRoom(token)                             -> RoomView
 //   joinRoom(token, code)                         -> RoomView
-//   listRooms()                                   -> [{ id, code, hostName }]
+//   listRooms()                                   -> [{ id, code, status, white, black, moves }]
 //   getRoom(roomId)                               -> RoomView
 //   makeMove(token, roomId, from, to, promotion)  -> RoomView
 //   sendMessage(token, roomId, text)              -> { author, text, sentAt }
 //
-// RoomEvents (live updates of one room):
-//   connect(roomId, onEvent, onClose) -> close()   // onEvent receives { type, room, message }
+// RoomEvents (live updates of one room; the token identifies the user for presence):
+//   connect(roomId, token, onEvent, onClose) -> close()   // onEvent receives { type, room, message, online }
 export {};

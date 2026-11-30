@@ -38,9 +38,9 @@ function fakeService(answers = {}) {
 function fakeEvents() {
   const events = {
     connections: 0, closed: 0,
-    connect(roomId, onEvent, onClose) {
+    connect(roomId, token, onEvent, onClose) {
       events.connections++;
-      Object.assign(events, { push: onEvent, drop: onClose });
+      Object.assign(events, { token, push: onEvent, drop: onClose });
       return () => events.closed++;
     },
   };
@@ -70,10 +70,52 @@ test("rooms require a registered name", async () => {
   assert.equal(service.calls.length, 0);
 });
 
-test("join normalises the code and connects the live updates", async () => {
+test("join normalises the code and connects the live updates with the token", async () => {
   const { service, events } = await inRoom();
   assert.deepEqual(service.called("joinRoom")[0], ["joinRoom", "t1", "ROOM01"]);
   assert.equal(events.connections, 1);
+  assert.equal(events.token, "t1");
+});
+
+test("anyone can open a room to watch it, but only players move or chat", async () => {
+  const strangers = room({ white: { id: "x", name: "Xavi" }, black: { id: "y", name: "Yan" } });
+  const service = fakeService({ getRoom: strangers });
+  const controller = new GameController({ service, events: fakeEvents() });
+  await controller.register("Alice");
+  await controller.openRoom("r1");
+  assert.equal(controller.myColor(), null);
+  await controller.clickSquare("e2");
+  assert.equal(controller.state.selected, null);
+  await controller.sendMessage("hi");
+  assert.equal(controller.state.error, "Only the players can write in this room");
+  assert.equal(service.called("sendMessage").length, 0);
+});
+
+test("restore brings back the session and reopens the saved room", async () => {
+  const service = fakeService();
+  const events = fakeEvents();
+  const controller = new GameController({ service, events });
+  await controller.restore({ userId: "u1", name: "Alice", token: "t1" }, "r1");
+  assert.deepEqual(service.called("getRoom")[0], ["getRoom", "r1"]);
+  assert.equal(controller.myColor(), "WHITE");
+  assert.equal(events.token, "t1");
+});
+
+test("an unknown token drops the session and asks for the name again", async () => {
+  const expired = Object.assign(new Error("Missing or invalid token"), { code: "unauthorized" });
+  const service = fakeService({ createRoom: expired });
+  const controller = new GameController({ service, events: fakeEvents() });
+  await controller.register("Alice");
+  await controller.createRoom();
+  assert.equal(controller.state.session, null);
+  assert.equal(controller.state.error, "Your session expired. Enter your name again.");
+});
+
+test("presence events tell who is online", async () => {
+  const { controller, events } = await inRoom();
+  events.push({ type: "presence", online: ["u1"] });
+  assert.equal(controller.isOnline({ id: "u1" }), true);
+  assert.equal(controller.isOnline({ id: "u2" }), false);
 });
 
 test("two clicks send the move with token, room and promotion piece", async () => {

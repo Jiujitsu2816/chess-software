@@ -7,8 +7,11 @@ import java.util.Optional;
 
 public interface RoomRepository {
     void save(Room room);
+
     Optional<Room> findById(String id);
+
     Optional<Room> findByCode(String code);
-    /** Rooms still waiting for a second player. */
-    List<Room> findWaiting();
+
+    /** The most recently created rooms, newest first. */
+    List<Room> findRecent(int limit);
 }

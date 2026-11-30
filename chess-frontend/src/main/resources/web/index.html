@@ -9,28 +9,27 @@
 <body>
   <header>
     <h1>Chess rooms</h1>
-    <label class="backend">Backend <input id="backend-url" type="url" aria-label="Backend URL"></label>
   </header>
 
   <main>
     <section class="card">
-      <h2>1. Your name</h2>
+      <h2>Player</h2>
       <form id="register-form" class="row">
         <input id="name" maxlength="30" placeholder="e.g. Alice" aria-label="Name" required>
         <button type="submit">Enter</button>
       </form>
-      <p id="who" class="muted">Not signed in</p>
+      <p id="who" class="muted"></p>
     </section>
 
     <section id="lobby" class="card">
-      <h2>2. Create or join a room</h2>
+      <h2>Rooms</h2>
       <button id="create-room" type="button">Create room</button>
       <form id="join-form" class="row">
         <input id="code" maxlength="6" placeholder="Room code" aria-label="Room code">
         <button type="submit">Join</button>
       </form>
-      <h3>Open rooms <button id="refresh-rooms" type="button" class="link">refresh</button></h3>
-      <ul id="open-rooms" class="rooms"></ul>
+      <h3>Recent rooms <button id="refresh-rooms" type="button" class="link">refresh</button></h3>
+      <ul id="rooms" class="rooms"></ul>
     </section>
 
     <section id="room-panel" class="card room" hidden>
@@ -44,7 +43,7 @@
       <p id="players"></p>
       <p><strong id="turn"></strong> <span id="you" class="muted"></span></p>
       <div id="board" class="board-wrap"></div>
-      <label class="promotion">Pawn promotes to
+      <label id="promotion-row" class="promotion">Pawn promotes to
         <select id="promotion" aria-label="Promotion piece">
           <option value="QUEEN">Queen</option>
           <option value="ROOK">Rook</option>
@@ -57,7 +56,7 @@
           <h3>Moves</h3>
           <ol id="moves" class="moves"></ol>
         </div>
-        <div>
+        <div id="chat-column">
           <h3>Chat</h3>
           <ul id="chat" class="chat"></ul>
           <form id="chat-form" class="row">

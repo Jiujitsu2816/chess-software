@@ -16,8 +16,9 @@ export class GameController {
       session: null,      // { userId, name, token }
       room: null,         // latest RoomView from the backend
       selected: null,     // square clicked first, e.g. "e2"
-      openRooms: [],
+      rooms: [],          // recent rooms for the lobby
       chat: [],
+      online: [],         // ids of the users connected to the room
       promotion: "QUEEN",
       connected: false,
       error: null,
@@ -40,6 +41,10 @@ export class GameController {
     return room?.status === "IN_PROGRESS" && room.activeColor === this.myColor();
   }
 
+  isOnline(player) {
+    return Boolean(player) && this.state.online.includes(player.id);
+  }
+
   outcome() {
     const room = this.state.room;
     if (room?.status !== "FINISHED") return null;
@@ -54,12 +59,19 @@ export class GameController {
     await this.#run(async () => {
       const user = await this.service.register(name.trim());
       this.state.session = { userId: user.id, name: user.name, token: user.token };
-      this.state.openRooms = await this.service.listRooms();
+      this.state.rooms = await this.service.listRooms();
     });
   }
 
+  /** Brings back a session saved by the UI (e.g. after reloading the page) and its open room. */
+  async restore(session, roomId) {
+    this.state.session = session;
+    await this.refreshRooms();
+    if (roomId) await this.openRoom(roomId);
+  }
+
   async refreshRooms() {
-    await this.#run(async () => { this.state.openRooms = await this.service.listRooms(); });
+    await this.#run(async () => { this.state.rooms = await this.service.listRooms(); });
   }
 
   async createRoom() {
@@ -74,10 +86,14 @@ export class GameController {
       this.#enter(await this.service.joinRoom(this.state.session.token, code.trim().toUpperCase())));
   }
 
-  /** Reloads the room from the backend and reconnects the live updates. */
+  /** Opens any room: players resume their game, everyone else watches it or reviews its history. */
+  async openRoom(roomId) {
+    await this.#run(async () => this.#enter(await this.service.getRoom(roomId)));
+  }
+
+  /** Reloads the current room from the backend and reconnects the live updates. */
   async refreshRoom() {
-    if (!this.state.room) return;
-    await this.#run(async () => this.#enter(await this.service.getRoom(this.state.room.id)));
+    if (this.state.room) await this.openRoom(this.state.room.id);
   }
 
   /** First click selects an own piece, second click moves it (or selects another own piece). */
@@ -102,6 +118,7 @@ export class GameController {
 
   async sendMessage(text) {
     if (!this.state.room || !text?.trim()) return;
+    if (!this.myColor()) return this.#fail("Only the players can write in this room");
     await this.#run(() => this.service.sendMessage(this.state.session.token, this.state.room.id, text.trim()));
   }
 
@@ -112,8 +129,8 @@ export class GameController {
 
   leaveRoom() {
     this.closeEvents?.();
-    Object.assign(this.state, { room: null, selected: null, chat: [], connected: false });
-    this.#changed();
+    Object.assign(this.state, { room: null, selected: null, chat: [], online: [], connected: false });
+    this.refreshRooms();
   }
 
   /** Called by the RoomEvents adapter for every event of the current room. */
@@ -121,6 +138,8 @@ export class GameController {
     if (!this.state.room) return;
     if (event.type === "chat") {
       this.state.chat = [...this.state.chat, event.message].slice(-MAX_CHAT);
+    } else if (event.type === "presence") {
+      this.state.online = event.online;
     } else if (event.room?.id === this.state.room.id) {
       this.state.room = event.room;
       this.state.selected = null;
@@ -134,7 +153,7 @@ export class GameController {
     const sameRoom = this.state.room?.id === room.id;
     this.closeEvents?.();
     Object.assign(this.state, { room, selected: null, connected: true, chat: sameRoom ? this.state.chat : [] });
-    this.closeEvents = this.events.connect(room.id,
+    this.closeEvents = this.events.connect(room.id, this.state.session?.token,
       (event) => this.receiveEvent(event),
       () => { this.state.connected = false; this.#fail("Connection lost. Press Refresh."); });
   }
@@ -152,7 +171,9 @@ export class GameController {
     try {
       await action();
     } catch (error) {
-      this.state.error = error.message;
+      // An unknown token means the backend forgot us (e.g. new database): ask for the name again.
+      if (error.code === "unauthorized") this.state.session = null;
+      this.state.error = error.code === "unauthorized" ? "Your session expired. Enter your name again." : error.message;
     } finally {
       this.state.busy = false;
       this.#changed();

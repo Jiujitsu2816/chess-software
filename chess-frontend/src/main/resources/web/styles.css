@@ -1,6 +1,6 @@
 :root {
   --bg: #f6f5f2; --fg: #1d1d1f; --muted: #6b6b70; --card: #ffffff; --line: #dcdad4;
-  --light: #f0d9b5; --dark: #b58863; --accent: #2f6fbd; --target: rgba(47,111,189,.45); --error: #b3261e;
+  --light: #f0d9b5; --dark: #b58863; --accent: #2f6fbd; --error: #b3261e;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -23,8 +23,6 @@ button:disabled { opacity: .5; cursor: default; }
 button.link { background: none; color: var(--accent); padding: 0; }
 .muted { color: var(--muted); }
 .error { color: var(--error); min-height: 1.2em; }
-.backend { display: flex; gap: 8px; align-items: center; font-size: .9rem; color: var(--muted); }
-.backend input { flex: 0 1 260px; }
 .code { font-family: ui-monospace, monospace; letter-spacing: .15em; }
 .room-head { display: flex; justify-content: space-between; align-items: center; }
 .rooms { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
@@ -35,7 +33,9 @@ button.link { background: none; color: var(--accent); padding: 0; }
 .square.light { background: var(--light); color: #222; }
 .square.dark { background: var(--dark); color: #222; }
 .square.selected { outline: 3px solid var(--accent); outline-offset: -3px; }
-.square.target::after { content: ""; position: absolute; width: 28%; aspect-ratio: 1; border-radius: 50%; background: var(--target); }
+.square.highlighted { box-shadow: inset 0 0 0 100px rgba(255, 214, 10, .35); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); vertical-align: middle; }
+.dot.on { background: #2e7d32; }
 .square .rank, .square .file { position: absolute; font-size: 10px; color: rgba(0,0,0,.5); }
 .square .rank { left: 3px; top: 2px; }
 .square .file { right: 3px; bottom: 2px; }

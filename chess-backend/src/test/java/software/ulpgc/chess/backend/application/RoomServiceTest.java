@@ -53,12 +53,21 @@ class RoomServiceTest {
     }
 
     @Test
-    void listsOnlyRoomsWaitingForAnOpponent() {
-        RoomView open = service.createRoom(alice.token());
-        RoomView full = service.createRoom(alice.token());
-        service.joinRoom(bob.token(), full.code());
-        assertEquals(1, service.listOpenRooms().size());
-        assertEquals(open.id(), service.listOpenRooms().get(0).id());
+    void listsRecentRoomsNewestFirstWithTheirStatus() {
+        RoomView older = service.createRoom(alice.token());
+        RoomView newer = service.createRoom(alice.token());
+        service.joinRoom(bob.token(), older.code());
+        var list = service.listRooms();
+        assertEquals(java.util.List.of(newer.id(), older.id()), list.stream().map(r -> r.id()).toList());
+        assertEquals("WAITING_FOR_OPPONENT", list.get(0).status());
+        assertEquals("IN_PROGRESS", list.get(1).status());
+        assertEquals("Bob", list.get(1).black());
+    }
+
+    @Test
+    void identifiesTheUserBehindAToken() {
+        assertEquals("Alice", service.identify(alice.token()).name());
+        assertThrows(BackendException.class, () -> service.identify("nope"));
     }
 
     @Test

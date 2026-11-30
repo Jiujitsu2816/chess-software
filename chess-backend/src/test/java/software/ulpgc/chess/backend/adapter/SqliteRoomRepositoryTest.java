@@ -54,7 +54,7 @@ class SqliteRoomRepositoryTest {
         rooms.save(room);
         rooms.save(room);
         assertEquals(1, rooms.findById("r1").orElseThrow().moves().size());
-        assertEquals(0, rooms.findWaiting().size(), "room with two players is not waiting");
+        assertEquals(1, rooms.findRecent(10).size());
     }
 
     @Test

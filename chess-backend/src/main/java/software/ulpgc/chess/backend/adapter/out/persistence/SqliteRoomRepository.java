@@ -69,11 +69,12 @@ public class SqliteRoomRepository implements RoomRepository {
     }
 
     @Override
-    public List<Room> findWaiting() {
+    public List<Room> findRecent(int limit) {
         List<Room> result = new ArrayList<>();
         try (Connection connection = database.connect();
              PreparedStatement statement = connection.prepareStatement(
-                     "SELECT * FROM rooms WHERE black_id IS NULL ORDER BY created_at")) {
+                     "SELECT * FROM rooms ORDER BY created_at DESC LIMIT ?")) {
+            statement.setInt(1, limit);
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) result.add(toRoom(connection, rows));
             }

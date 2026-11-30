@@ -1,5 +1,6 @@
 package software.ulpgc.chess.backend.adapter.in.web;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
@@ -35,11 +36,17 @@ public class HttpApi {
             config.jsonMapper(new JavalinJackson(mapper, false));
             config.bundledPlugins.enableCors(cors -> cors.addRule(rule -> rule.allowHost(allowedOrigin)));
         });
-        app.exception(BackendException.class, (error, ctx) -> ctx.status(status(error.code()))
-                .json(Map.of("error", error.code().name().toLowerCase(), "message", error.getMessage())));
+        app.exception(BackendException.class, (error, ctx) ->
+                fail(ctx, status(error.code()), error.code().name().toLowerCase(), error.getMessage()));
+        app.exception(JsonProcessingException.class, (error, ctx) ->
+                fail(ctx, 400, "invalid_request", "The body must be valid JSON"));
+        app.exception(Exception.class, (error, ctx) -> {
+            error.printStackTrace();
+            fail(ctx, 500, "internal_error", "Unexpected server error");
+        });
 
         app.post("/api/users", ctx -> ctx.status(201).json(rooms.register(ctx.bodyAsClass(NameBody.class).name())));
-        app.get("/api/rooms", ctx -> ctx.json(rooms.listOpenRooms()));
+        app.get("/api/rooms", ctx -> ctx.json(rooms.listRooms()));
         app.post("/api/rooms", ctx -> ctx.status(201).json(rooms.createRoom(token(ctx))));
         app.post("/api/rooms/join", ctx -> ctx.json(rooms.joinRoom(token(ctx), ctx.bodyAsClass(CodeBody.class).code())));
         app.get("/api/rooms/{id}", ctx -> ctx.json(rooms.getRoom(ctx.pathParam("id"))));
@@ -54,16 +61,21 @@ public class HttpApi {
         app.ws("/ws", ws -> {
             ws.onConnect(ctx -> {
                 String roomId = ctx.queryParam("roomId");
+                String token = ctx.queryParam("token");
                 try {
                     rooms.getRoom(roomId);
-                    realtime.subscribe(roomId, ctx);
-                } catch (BackendException missing) {
-                    ctx.closeSession(4404, missing.getMessage());
+                    realtime.subscribe(roomId, token == null ? null : rooms.identify(token).id(), ctx);
+                } catch (BackendException refused) {
+                    ctx.closeSession(4400, refused.getMessage());
                 }
             });
             ws.onClose(realtime::unsubscribe);
         });
         return app;
+    }
+
+    private static void fail(Context ctx, int status, String code, String message) {
+        ctx.status(status).json(Map.of("error", code, "message", message));
     }
 
     private static String token(Context ctx) {
