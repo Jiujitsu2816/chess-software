@@ -1,41 +1,33 @@
+### Build output (Maven / IntelliJ / Gradle) ###
 target/
+out/
+build/
+bin/
+*.class
+*.jar
+*.war
+*.ear
+*.zip
+*.exe
 !.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
-.kotlin
 
-### IntelliJ IDEA ###
-.idea/modules.xml
-.idea/jarRepositories.xml
-.idea/compiler.xml
-.idea/libraries/
-*.iws
+### IntelliJ IDEA (project is imported from pom.xml) ###
+.idea/
 *.iml
 *.ipr
-*.jar
-*.class
+*.iws
 
-### Eclipse ###
-.apt_generated
+### Local data and secrets ###
+*.db
+*.sqlite
+*.log
+.env
+*.local.properties
+
+### Eclipse / VS Code / OS ###
 .classpath
-.factorypath
 .project
-.settings
-.springBeans
-.sts4-cache
-
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-build/
-!**/src/main/**/build/
-!**/src/test/**/build/
-
-### VS Code ###
+.settings/
 .vscode/
-
-### Mac OS ###
 .DS_Store
+Thumbs.db
