@@ -130,7 +130,7 @@ export class GameController {
   leaveRoom() {
     this.closeEvents?.();
     Object.assign(this.state, { room: null, selected: null, chat: [], online: [], connected: false });
-    this.refreshRooms();
+    return this.refreshRooms();
   }
 
   /** Called by the RoomEvents adapter for every event of the current room. */

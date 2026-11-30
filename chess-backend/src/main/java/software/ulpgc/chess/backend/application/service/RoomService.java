@@ -58,8 +58,8 @@ public class RoomService implements RoomUseCases {
     @Override
     public RoomView createRoom(String token) {
         User host = authenticate(token);
-        String code;
-        do code = ids.newRoomCode(); while (rooms.findByCode(code).isPresent());
+        String code = ids.newRoomCode();
+        while (rooms.findByCode(code).isPresent()) code = ids.newRoomCode();
         Room room = Room.create(ids.newId(), code, host.id(), clock.instant());
         rooms.save(room);
         return view(room);
@@ -91,8 +91,8 @@ public class RoomService implements RoomUseCases {
     @Override
     public List<RoomSummary> listRooms() {
         return rooms.findRecent(ROOM_LIST_SIZE).stream()
-                .map(room -> new RoomSummary(room.id(), room.code(), room.status().name(), name(room.whiteId()),
-                        room.blackId() == null ? null : name(room.blackId()), room.moves().size()))
+                .map(room -> new RoomSummary(room.id(), room.code(), room.status().name(), player(room.whiteId()),
+                        room.blackId() == null ? null : player(room.blackId()), room.moves().size()))
                 .toList();
     }
 
@@ -104,7 +104,8 @@ public class RoomService implements RoomUseCases {
     @Override
     public ChatMessage sendMessage(String token, String roomId, String text) {
         User author = authenticate(token);
-        findRoom(roomId).colorOf(author.id());  // throws NOT_PARTICIPANT for outsiders
+        if (!findRoom(roomId).isPlayer(author.id()))
+            throw new BackendException(NOT_PARTICIPANT, "Only the players of this room can write");
         ChatMessage message = new ChatMessage(author.name(), requireText(text, MAX_MESSAGE, "Message"),
                 clock.instant().toString());
         events.publish(roomId, RoomEvent.chat(message));
@@ -164,10 +165,6 @@ public class RoomService implements RoomUseCases {
     }
 
     private PlayerView player(String userId) {
-        return new PlayerView(userId, name(userId));
-    }
-
-    private String name(String userId) {
-        return users.findById(userId).map(User::name).orElse("unknown");
+        return new PlayerView(userId, users.findById(userId).map(User::name).orElse("unknown"));
     }
 }

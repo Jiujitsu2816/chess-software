@@ -6,6 +6,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.UUID;
 
+/** Ids are UUIDs, tokens are 256 random bits, room codes are short and easy to read aloud. */
 public class SecureIdGenerator implements IdGenerator {
     private static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int CODE_LENGTH = 6;
@@ -20,7 +21,8 @@ public class SecureIdGenerator implements IdGenerator {
     @Override
     public String newRoomCode() {
         StringBuilder code = new StringBuilder(CODE_LENGTH);
-        for (int i = 0; i < CODE_LENGTH; i++) code.append(CODE_ALPHABET.charAt(random.nextInt(CODE_ALPHABET.length())));
+        for (int i = 0; i < CODE_LENGTH; i++)
+            code.append(CODE_ALPHABET.charAt(random.nextInt(CODE_ALPHABET.length())));
         return code.toString();
     }
 

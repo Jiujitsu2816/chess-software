@@ -13,7 +13,7 @@ export class RoomEventsAdapter {
       try {
         onEvent(JSON.parse(message.data));
       } catch {
-        // Ignore malformed frames; Refresh resynchronises the room.
+        // Ignore malformed messages; Refresh resynchronises the room.
       }
     };
     socket.onclose = () => { if (!closedByUs) onClose(); };

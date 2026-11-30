@@ -1,6 +1,6 @@
 package software.ulpgc.chess.backend.domain;
 
-/** Business error with a stable code that the web adapter maps to an HTTP status. */
+/** Any refused request. The stable {@code code} lets the web adapter choose the HTTP status. */
 public class BackendException extends RuntimeException {
     public enum Code {
         INVALID_REQUEST, UNAUTHORIZED, ROOM_NOT_FOUND, ROOM_FULL, SAME_PLAYER,

@@ -48,7 +48,8 @@ public class HttpApi {
         app.post("/api/users", ctx -> ctx.status(201).json(rooms.register(ctx.bodyAsClass(NameBody.class).name())));
         app.get("/api/rooms", ctx -> ctx.json(rooms.listRooms()));
         app.post("/api/rooms", ctx -> ctx.status(201).json(rooms.createRoom(token(ctx))));
-        app.post("/api/rooms/join", ctx -> ctx.json(rooms.joinRoom(token(ctx), ctx.bodyAsClass(CodeBody.class).code())));
+        app.post("/api/rooms/join", ctx ->
+                ctx.json(rooms.joinRoom(token(ctx), ctx.bodyAsClass(CodeBody.class).code())));
         app.get("/api/rooms/{id}", ctx -> ctx.json(rooms.getRoom(ctx.pathParam("id"))));
         app.get("/api/rooms/{id}/moves", ctx -> ctx.json(rooms.history(ctx.pathParam("id"))));
         app.post("/api/rooms/{id}/moves", ctx -> {
@@ -61,13 +62,13 @@ public class HttpApi {
         app.ws("/ws", ws -> {
             ws.onConnect(ctx -> {
                 String roomId = ctx.queryParam("roomId");
-                String token = ctx.queryParam("token");
                 try {
                     rooms.getRoom(roomId);
-                    realtime.subscribe(roomId, token == null ? null : rooms.identify(token).id(), ctx);
-                } catch (BackendException refused) {
-                    ctx.closeSession(4400, refused.getMessage());
+                } catch (BackendException missing) {
+                    ctx.closeSession(4404, missing.getMessage());
+                    return;
                 }
+                realtime.subscribe(roomId, userIdOrNull(ctx.queryParam("token")), ctx);
             });
             ws.onClose(realtime::unsubscribe);
         });
@@ -76,6 +77,16 @@ public class HttpApi {
 
     private static void fail(Context ctx, int status, String code, String message) {
         ctx.status(status).json(Map.of("error", code, "message", message));
+    }
+
+    /** Who is behind a WebSocket: a player with a valid token, or null for a spectator. */
+    private String userIdOrNull(String token) {
+        if (token == null) return null;
+        try {
+            return rooms.identify(token).id();
+        } catch (BackendException unknownToken) {
+            return null;
+        }
     }
 
     private static String token(Context ctx) {

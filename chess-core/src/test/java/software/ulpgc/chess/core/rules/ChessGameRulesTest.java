@@ -1,7 +1,6 @@
 package software.ulpgc.chess.core.rules;
 
 import org.junit.jupiter.api.Test;
-import software.ulpgc.chess.core.model.Board;
 import software.ulpgc.chess.core.model.ChessGame;
 import software.ulpgc.chess.core.model.Piece;
 import software.ulpgc.chess.core.model.Position;
@@ -30,7 +29,9 @@ class ChessGameRulesTest {
                 case 'n' -> Piece.Type.KNIGHT;
                 default -> throw new IllegalArgumentException(move);
             } : null;
-            game.move(Position.fromNotation(move.substring(0, 2)), Position.fromNotation(move.substring(2, 4)), promotion);
+            Position from = Position.fromNotation(move.substring(0, 2));
+            Position to = Position.fromNotation(move.substring(2, 4));
+            game.move(from, to, promotion);
         }
     }
 

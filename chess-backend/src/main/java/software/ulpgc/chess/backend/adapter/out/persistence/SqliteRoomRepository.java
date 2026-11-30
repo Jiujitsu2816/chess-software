@@ -15,7 +15,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** Stores rooms and their moves. Moves are append-only, so save() only inserts new plies. */
+/**
+ * Stores rooms in the rooms table and their moves in the moves table. Moves are never changed once
+ * played, so save() inserts only the plies that are not stored yet.
+ */
 public class SqliteRoomRepository implements RoomRepository {
     private final Database database;
 
@@ -114,11 +117,15 @@ public class SqliteRoomRepository implements RoomRepository {
                             Piece.Color.valueOf(rows.getString("color")),
                             Position.fromNotation(rows.getString("from_square")),
                             Position.fromNotation(rows.getString("to_square")),
-                            rows.getString("promotion") == null ? null : Piece.Type.valueOf(rows.getString("promotion")),
+                            promotion(rows.getString("promotion")),
                             Instant.parse(rows.getString("played_at"))));
                 }
             }
         }
         return moves;
+    }
+
+    private static Piece.Type promotion(String stored) {
+        return stored == null ? null : Piece.Type.valueOf(stored);
     }
 }

@@ -5,6 +5,8 @@ import software.ulpgc.chess.core.model.CastlingRights;
 import software.ulpgc.chess.core.model.Piece;
 import software.ulpgc.chess.core.model.Position;
 
+import java.util.Locale;
+
 /**
  * Piece movement and attack rules.
  *
@@ -43,8 +45,13 @@ public final class MoveRules {
                 && Math.abs(to.column() - from.column()) == 2;
     }
 
+    public static boolean isInCheck(Board board, Piece.Color color) {
+        Position king = findKing(board, color);
+        return king != null && isSquareAttacked(board, king, color.opposite());
+    }
+
     /** True when the piece on {@code from} attacks {@code target}, ignoring whose turn it is. */
-    public static boolean attacks(Board board, Position from, Position target) {
+    private static boolean attacks(Board board, Position from, Position target) {
         Piece piece = board.getSquare(from).getPiece();
         if (piece == null || from.equals(target)) return false;
         int dRow = target.row() - from.row();
@@ -61,29 +68,18 @@ public final class MoveRules {
         };
     }
 
-    public static boolean isSquareAttacked(Board board, Position square, Piece.Color by) {
-        for (int row = 0; row < 8; row++) {
-            for (int column = 0; column < 8; column++) {
-                Position from = new Position(row, column);
-                Piece piece = board.getSquare(from).getPiece();
-                if (piece != null && piece.getColor() == by && attacks(board, from, square)) return true;
-            }
+    private static boolean isSquareAttacked(Board board, Position square, Piece.Color attacker) {
+        for (Position from : Position.all()) {
+            Piece piece = board.getSquare(from).getPiece();
+            if (piece != null && piece.getColor() == attacker && attacks(board, from, square)) return true;
         }
         return false;
     }
 
-    public static boolean isInCheck(Board board, Piece.Color color) {
-        Position king = findKing(board, color);
-        return king != null && isSquareAttacked(board, king, color.opposite());
-    }
-
-    public static Position findKing(Board board, Piece.Color color) {
-        for (int row = 0; row < 8; row++) {
-            for (int column = 0; column < 8; column++) {
-                Position position = new Position(row, column);
-                Piece piece = board.getSquare(position).getPiece();
-                if (piece != null && piece.getType() == Piece.Type.KING && piece.getColor() == color) return position;
-            }
+    private static Position findKing(Board board, Piece.Color color) {
+        for (Position position : Position.all()) {
+            Piece piece = board.getSquare(position).getPiece();
+            if (piece != null && piece.getType() == Piece.Type.KING && piece.getColor() == color) return position;
         }
         return null;
     }
@@ -127,10 +123,10 @@ public final class MoveRules {
         for (int column : mustBeEmpty)
             if (!board.getSquare(new Position(homeRow, column)).isEmpty()) return false;
 
-        Piece.Color enemy = color.opposite();
-        int step = kingSide ? 1 : -1;
-        for (int column = 4; column != 4 + 3 * step; column += step)
-            if (isSquareAttacked(board, new Position(homeRow, column), enemy)) return false;
+        // The king may not start, cross or land on an attacked square (e1, f1, g1 or e1, d1, c1).
+        int[] kingPath = kingSide ? new int[]{4, 5, 6} : new int[]{4, 3, 2};
+        for (int column : kingPath)
+            if (isSquareAttacked(board, new Position(homeRow, column), color.opposite())) return false;
         return true;
     }
 
@@ -152,6 +148,6 @@ public final class MoveRules {
     }
 
     private static String name(Piece piece) {
-        return piece.getType().name().toLowerCase();
+        return piece.getType().name().toLowerCase(Locale.ROOT);
     }
 }

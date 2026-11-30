@@ -10,6 +10,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Optional;
 
+/** Stores users with their token in the users table. */
 public class SqliteUserRepository implements UserRepository {
     private final Database database;
 
@@ -19,8 +20,17 @@ public class SqliteUserRepository implements UserRepository {
 
     @Override
     public void save(User user, String token) {
-        execute("INSERT INTO users (id, name, token, created_at) VALUES (?, ?, ?, ?)",
-                user.id(), user.name(), token, Instant.now().toString());
+        try (Connection connection = database.connect();
+             PreparedStatement insert = connection.prepareStatement(
+                     "INSERT INTO users (id, name, token, created_at) VALUES (?, ?, ?, ?)")) {
+            insert.setString(1, user.id());
+            insert.setString(2, user.name());
+            insert.setString(3, token);
+            insert.setString(4, Instant.now().toString());
+            insert.executeUpdate();
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Database error", exception);
+        }
     }
 
     @Override
@@ -41,16 +51,6 @@ public class SqliteUserRepository implements UserRepository {
                 return result.next() ? Optional.of(new User(result.getString("id"), result.getString("name")))
                         : Optional.empty();
             }
-        } catch (SQLException exception) {
-            throw new IllegalStateException("Database error", exception);
-        }
-    }
-
-    private void execute(String sql, Object... parameters) {
-        try (Connection connection = database.connect();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            for (int i = 0; i < parameters.length; i++) statement.setObject(i + 1, parameters[i]);
-            statement.executeUpdate();
         } catch (SQLException exception) {
             throw new IllegalStateException("Database error", exception);
         }

@@ -2,16 +2,17 @@ package software.ulpgc.chess.core.model;
 
 import java.util.Objects;
 
+/** The 64 squares and the pieces on them. It moves pieces but knows nothing about chess rules. */
 public class Board {
-    private final Square[][] squares = new Square[8][8];
+    private final Square[][] squares = new Square[Position.SIZE][Position.SIZE];
 
     /** Creates an empty board. */
     public Board() {
-        for (int row = 0; row < 8; row++)
-            for (int column = 0; column < 8; column++)
-                squares[row][column] = new Square(new Position(row, column));
+        for (Position position : Position.all())
+            squares[position.row()][position.column()] = new Square(position);
     }
 
+    /** The standard starting position. */
     public static Board initialPosition() {
         Board board = new Board();
         Piece.Type[] backRank = {Piece.Type.ROOK, Piece.Type.KNIGHT, Piece.Type.BISHOP,
@@ -28,10 +29,8 @@ public class Board {
     /** Independent copy, used to try a move without touching the real board. Pieces are immutable. */
     public Board copy() {
         Board copy = new Board();
-        for (int row = 0; row < 8; row++)
-            for (int column = 0; column < 8; column++)
-                if (!squares[row][column].isEmpty())
-                    copy.squares[row][column].setPiece(squares[row][column].getPiece());
+        for (Position position : Position.all())
+            copy.getSquare(position).setPiece(getSquare(position).getPiece());
         return copy;
     }
 
@@ -52,7 +51,7 @@ public class Board {
         square.setPiece(piece);
     }
 
-    /** Basic relocation/capture only. Chess movement rules and turns are not enforced yet. */
+    /** Moves a piece, capturing whatever is on the destination. The rules are checked by ChessGame. */
     public void movePiece(Position from, Position to) {
         Square source = getSquare(from);
         Square destination = getSquare(to);
@@ -64,6 +63,7 @@ public class Board {
         source.setPiece(null);
     }
 
+    /** Text drawing of the board, rank 8 at the top; useful for tests and debugging. */
     @Override
     public String toString() {
         StringBuilder result = new StringBuilder();

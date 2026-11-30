@@ -5,6 +5,7 @@ import software.ulpgc.chess.backend.domain.Room;
 import java.util.List;
 import java.util.Optional;
 
+/** Output port: where rooms and their moves are stored. */
 public interface RoomRepository {
     void save(Room room);
 

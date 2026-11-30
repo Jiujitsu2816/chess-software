@@ -41,7 +41,9 @@ export class HttpGameService {
       throw new GameServiceError("unreachable", "Cannot reach the backend. Is it running?", 0);
     }
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new GameServiceError(data.error || "error", data.message || `HTTP ${response.status}`, response.status);
+    if (!response.ok) {
+      throw new GameServiceError(data.error || "error", data.message || `HTTP ${response.status}`, response.status);
+    }
     return data;
   }
 }

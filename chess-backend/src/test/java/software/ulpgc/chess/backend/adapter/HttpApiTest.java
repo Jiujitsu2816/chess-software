@@ -17,9 +17,17 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
 import java.time.Clock;
-import java.time.ZoneOffset;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -80,7 +88,8 @@ class HttpApiTest {
         assertEquals("unauthorized", post("/api/rooms", null, "bad", 401).get("error").asText());
         assertEquals("room_not_found", get("/api/rooms/nope", 404).get("error").asText());
         assertEquals("game_not_started",
-                post("/api/rooms/" + roomId + "/moves", "{\"from\":\"e2\",\"to\":\"e4\"}", token, 409).get("error").asText());
+                post("/api/rooms/" + roomId + "/moves", "{\"from\":\"e2\",\"to\":\"e4\"}", token, 409)
+                        .get("error").asText());
         assertEquals("invalid_request",
                 post("/api/users", "{\"name\":\"\"}", null, 400).get("error").asText());
     }
@@ -121,26 +130,26 @@ class HttpApiTest {
         String roomId = post("/api/rooms", null, alice.get("token").asText(), 201).get("id").asText();
         post("/api/rooms/join", "{\"code\":\"ROOM01\"}", bob.get("token").asText(), 200);
 
-        var aliceInbox = new java.util.concurrent.LinkedBlockingQueue<String>();
-        java.net.http.WebSocket aliceSocket = connect(roomId, alice.get("token").asText(), aliceInbox);
-        assertEquals(java.util.List.of(alice.get("id").asText()), online(aliceInbox));
+        var aliceInbox = new LinkedBlockingQueue<String>();
+        WebSocket aliceSocket = connect(roomId, alice.get("token").asText(), aliceInbox);
+        assertEquals(List.of(alice.get("id").asText()), online(aliceInbox));
 
-        java.net.http.WebSocket bobSocket = connect(roomId, bob.get("token").asText(), new java.util.concurrent.LinkedBlockingQueue<>());
-        assertEquals(java.util.Set.of(alice.get("id").asText(), bob.get("id").asText()),
-                java.util.Set.copyOf(online(aliceInbox)));
+        WebSocket bobSocket = connect(roomId, bob.get("token").asText(), new LinkedBlockingQueue<>());
+        assertEquals(Set.of(alice.get("id").asText(), bob.get("id").asText()),
+                Set.copyOf(online(aliceInbox)));
 
-        bobSocket.sendClose(java.net.http.WebSocket.NORMAL_CLOSURE, "bye").join();
-        assertEquals(java.util.List.of(alice.get("id").asText()), online(aliceInbox), "Bob is reported offline");
-        aliceSocket.sendClose(java.net.http.WebSocket.NORMAL_CLOSURE, "bye").join();
+        bobSocket.sendClose(WebSocket.NORMAL_CLOSURE, "bye").join();
+        assertEquals(List.of(alice.get("id").asText()), online(aliceInbox), "Bob is reported offline");
+        aliceSocket.sendClose(WebSocket.NORMAL_CLOSURE, "bye").join();
     }
 
-    private java.net.http.WebSocket connect(String roomId, String token,
-                                            java.util.concurrent.BlockingQueue<String> inbox) {
+    private WebSocket connect(String roomId, String token,
+                                            BlockingQueue<String> inbox) {
         return client.newWebSocketBuilder().buildAsync(
                 URI.create(base.replace("http", "ws") + "/ws?roomId=" + roomId + "&token=" + token),
-                new java.net.http.WebSocket.Listener() {
+                new WebSocket.Listener() {
                     @Override
-                    public java.util.concurrent.CompletionStage<?> onText(java.net.http.WebSocket socket,
+                    public CompletionStage<?> onText(WebSocket socket,
                                                                          CharSequence data, boolean last) {
                         inbox.add(data.toString());
                         socket.request(1);
@@ -150,13 +159,13 @@ class HttpApiTest {
     }
 
     /** Next presence event from the inbox, as the list of online user ids. */
-    private java.util.List<String> online(java.util.concurrent.BlockingQueue<String> inbox) throws Exception {
+    private List<String> online(BlockingQueue<String> inbox) throws Exception {
         while (true) {
-            String message = inbox.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+            String message = inbox.poll(5, TimeUnit.SECONDS);
             assertNotNull(message, "expected a presence event");
             JsonNode event = mapper.readTree(message);
             if (event.get("type").asText().equals("presence")) {
-                java.util.List<String> ids = new java.util.ArrayList<>();
+                List<String> ids = new ArrayList<>();
                 event.get("online").forEach(id -> ids.add(id.asText()));
                 return ids;
             }

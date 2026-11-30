@@ -81,14 +81,14 @@ Errores: `{"error": "<código>", "message": "<texto>"}`. Las rutas marcadas con 
 | Petición | Cuerpo | Respuesta |
 |---|---|---|
 | `POST /api/users` | `{"name": "Alice"}` | `201 {id, name, token}` |
-| `GET /api/rooms` | — | `200 [{id, code, status, white, black, moves}]` las 20 salas más recientes |
+| `GET /api/rooms` | — | `200 [{id, code, status, white, black, moves}]` las 20 salas más recientes; `white` y `black` son `{id, name}` |
 | 🔒 `POST /api/rooms` | — | `201 RoomView` |
 | 🔒 `POST /api/rooms/join` | `{"code": "ABC123"}` | `200 RoomView` |
 | `GET /api/rooms/{id}` | — | `200 RoomView` |
 | 🔒 `POST /api/rooms/{id}/moves` | `{"from": "e2", "to": "e4", "promotion": "QUEEN"}` (`promotion` opcional) | `200 RoomView` |
 | `GET /api/rooms/{id}/moves` | — | `200 [{ply, color, from, to, promotion, playedAt}]` |
 | 🔒 `POST /api/rooms/{id}/messages` | `{"text": "hola"}` | `201 {author, text, sentAt}` |
-| `WS /ws?roomId={id}&token={token}` | — | eventos `{type, room, message, online}` (sin token: espectador) |
+| `WS /ws?roomId={id}&token={token}` | — | eventos `{type, room, message, online}` (sin token, o con uno inválido: espectador) |
 
 **RoomView:** `{id, code, status, white, black, activeColor, check, result, endReason, placement, moves}`.
 
@@ -98,7 +98,7 @@ Errores: `{"error": "<código>", "message": "<texto>"}`. Las rutas marcadas con 
 
 **Eventos WebSocket:** `player_joined`, `move_played` y `game_over` llevan `room`; `chat` lleva `message`;
 `presence` lleva `online`, los ids de los usuarios conectados, y se envía cada vez que alguien entra o se va.
-Si la sala no existe o el token no es válido, la conexión se cierra con el código 4400.
+Si la sala no existe, la conexión se cierra con el código 4404.
 
 **Errores:**
 

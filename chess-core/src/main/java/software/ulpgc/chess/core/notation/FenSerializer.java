@@ -2,7 +2,7 @@ package software.ulpgc.chess.core.notation;
 
 import software.ulpgc.chess.core.model.Board;
 import software.ulpgc.chess.core.model.Piece;
-import software.ulpgc.chess.core.model.Square;
+import software.ulpgc.chess.core.model.Position;
 
 /** Writes the piece-placement field of FEN, the part a client needs to draw the board. */
 public final class FenSerializer {
@@ -10,21 +10,20 @@ public final class FenSerializer {
 
     public static String placement(Board board) {
         StringBuilder result = new StringBuilder();
-        for (int rank = 7; rank >= 0; rank--) {
-            int empty = 0;
-            for (int column = 0; column < 8; column++) {
-                Square square = board.getSquare(new software.ulpgc.chess.core.model.Position(rank, column));
-                Piece piece = square.getPiece();
+        for (int row = Position.SIZE - 1; row >= 0; row--) {  // FEN starts at rank 8
+            int emptySquares = 0;
+            for (int column = 0; column < Position.SIZE; column++) {
+                Piece piece = board.getSquare(new Position(row, column)).getPiece();
                 if (piece == null) {
-                    empty++;
+                    emptySquares++;
                     continue;
                 }
-                if (empty > 0) result.append(empty);
-                empty = 0;
+                if (emptySquares > 0) result.append(emptySquares);
+                emptySquares = 0;
                 result.append(piece);
             }
-            if (empty > 0) result.append(empty);
-            if (rank > 0) result.append('/');
+            if (emptySquares > 0) result.append(emptySquares);
+            if (row > 0) result.append('/');
         }
         return result.toString();
     }

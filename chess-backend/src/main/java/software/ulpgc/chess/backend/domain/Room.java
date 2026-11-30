@@ -61,12 +61,11 @@ public class Room {
      * only when a pawn reaches the last rank (queen if null). Throws BackendException on any violation.
      */
     public Move play(String userId, Position from, Position to, Piece.Type promotion, Instant now) {
-        if (!userId.equals(whiteId) && !userId.equals(blackId))
-            throw new BackendException(NOT_PARTICIPANT, "Only the players of this room can move");
+        if (!isPlayer(userId)) throw new BackendException(NOT_PARTICIPANT, "Only the players of this room can move");
         if (blackId == null)
             throw new BackendException(GAME_NOT_STARTED, "The game starts when a second player joins");
         if (game.isOver()) throw new BackendException(GAME_OVER, "The game is over");
-        Piece.Color color = colorOf(userId);
+        Piece.Color color = userId.equals(whiteId) ? Piece.Color.WHITE : Piece.Color.BLACK;
         if (game.getActiveColor() != color) throw new BackendException(NOT_YOUR_TURN, "It is not your turn");
 
         Piece.Type appliedPromotion = game.isPromotion(from, to)
@@ -113,10 +112,8 @@ public class Room {
         return game.getBoard().copy();
     }
 
-    public Piece.Color colorOf(String userId) {
-        if (userId.equals(whiteId)) return Piece.Color.WHITE;
-        if (userId.equals(blackId)) return Piece.Color.BLACK;
-        throw new BackendException(NOT_PARTICIPANT, "User is not a player of this room");
+    public boolean isPlayer(String userId) {
+        return userId.equals(whiteId) || userId.equals(blackId);
     }
 
     public String id() { return id; }

@@ -2,7 +2,9 @@ package software.ulpgc.chess.backend.application;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import software.ulpgc.chess.backend.application.dto.ChatMessage;
 import software.ulpgc.chess.backend.application.dto.RegisteredUser;
+import software.ulpgc.chess.backend.application.dto.RoomSummary;
 import software.ulpgc.chess.backend.application.dto.RoomView;
 import software.ulpgc.chess.backend.application.service.RoomService;
 import software.ulpgc.chess.backend.domain.BackendException;
@@ -14,6 +16,7 @@ import software.ulpgc.chess.backend.fake.SequentialIdGenerator;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -49,7 +52,7 @@ class RoomServiceTest {
         assertEquals("WHITE", after.activeColor());
         assertEquals("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR", after.placement());
         assertEquals(2, service.history(room.id()).size());
-        assertEquals(java.util.List.of("player_joined", "move_played", "move_played"), events.types);
+        assertEquals(List.of("player_joined", "move_played", "move_played"), events.types);
     }
 
     @Test
@@ -57,11 +60,11 @@ class RoomServiceTest {
         RoomView older = service.createRoom(alice.token());
         RoomView newer = service.createRoom(alice.token());
         service.joinRoom(bob.token(), older.code());
-        var list = service.listRooms();
-        assertEquals(java.util.List.of(newer.id(), older.id()), list.stream().map(r -> r.id()).toList());
+        List<RoomSummary> list = service.listRooms();
+        assertEquals(List.of(newer.id(), older.id()), list.stream().map(RoomSummary::id).toList());
         assertEquals("WAITING_FOR_OPPONENT", list.get(0).status());
         assertEquals("IN_PROGRESS", list.get(1).status());
-        assertEquals("Bob", list.get(1).black());
+        assertEquals("Bob", list.get(1).black().name());
     }
 
     @Test
@@ -130,7 +133,7 @@ class RoomServiceTest {
     @Test
     void chatIsBroadcastToTheRoomOnlyForItsPlayers() {
         RoomView room = service.createRoom(alice.token());
-        var message = service.sendMessage(alice.token(), room.id(), "  good luck  ");
+        ChatMessage message = service.sendMessage(alice.token(), room.id(), "  good luck  ");
         assertEquals("Alice", message.author());
         assertEquals("good luck", message.text());
         assertEquals("chat", events.types.get(events.types.size() - 1));

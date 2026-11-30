@@ -4,6 +4,7 @@ import software.ulpgc.chess.backend.application.port.out.RoomRepository;
 import software.ulpgc.chess.backend.domain.Room;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +21,7 @@ public class InMemoryRoomRepository implements RoomRepository {
     }
     @Override public List<Room> findRecent(int limit) {
         List<Room> newestFirst = new ArrayList<>(rooms.values());
-        java.util.Collections.reverse(newestFirst);
+        Collections.reverse(newestFirst);
         return newestFirst.stream().limit(limit).toList();
     }
 }

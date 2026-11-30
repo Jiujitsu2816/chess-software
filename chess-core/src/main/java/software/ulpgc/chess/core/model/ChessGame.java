@@ -43,7 +43,6 @@ public class ChessGame {
     public Board getBoard() { return board; }
     public Piece.Color getActiveColor() { return activeColor; }
     public CastlingRights getCastlingRights() { return castling; }
-    public Optional<Position> getEnPassantTarget() { return Optional.ofNullable(enPassantTarget); }
     public Status getStatus() { return status; }
     public boolean isOver() { return status != Status.ONGOING; }
 
@@ -58,7 +57,11 @@ public class ChessGame {
     /** True when moving the piece on {@code from} to {@code to} is a promotion. */
     public boolean isPromotion(Position from, Position to) {
         Piece piece = board.getSquare(from).getPiece();
-        return piece != null && piece.getType() == Piece.Type.PAWN && (to.row() == 0 || to.row() == 7);
+        return piece != null && isPromotion(piece, to);
+    }
+
+    private static boolean isPromotion(Piece piece, Position to) {
+        return piece.getType() == Piece.Type.PAWN && (to.row() == 0 || to.row() == Position.SIZE - 1);
     }
 
     public void move(Position from, Position to) {
@@ -92,19 +95,19 @@ public class ChessGame {
         status = computeStatus();
     }
 
+    /** Applies an already validated move, including the extra effects of the three special moves. */
     private void apply(Board target, Position from, Position to, Piece.Type promotion) {
         Piece piece = target.getSquare(from).getPiece();
         if (MoveRules.isCastlingMove(piece, from, to)) {
-            boolean kingSide = to.column() == 6;
-            Position rookFrom = new Position(from.row(), kingSide ? 7 : 0);
-            Position rookTo = new Position(from.row(), kingSide ? 5 : 3);
-            target.movePiece(rookFrom, rookTo);
+            // The rook jumps to the other side of the king: h-file to f-file, or a-file to d-file.
+            boolean kingSide = to.column() > from.column();
+            target.movePiece(new Position(from.row(), kingSide ? 7 : 0), new Position(from.row(), kingSide ? 5 : 3));
         }
         boolean enPassant = piece.getType() == Piece.Type.PAWN && from.column() != to.column()
                 && target.getSquare(to).isEmpty();
-        if (enPassant) target.replacePiece(new Position(from.row(), to.column()), null);
+        if (enPassant) target.replacePiece(new Position(from.row(), to.column()), null);  // the pawn passed by
         target.movePiece(from, to);
-        if (piece.getType() == Piece.Type.PAWN && (to.row() == 0 || to.row() == 7))
+        if (isPromotion(piece, to))
             target.replacePiece(to, new Piece(promotion == null ? Piece.Type.QUEEN : promotion, piece.getColor()));
     }
 
@@ -119,15 +122,11 @@ public class ChessGame {
     }
 
     private boolean hasLegalMove() {
-        for (int row = 0; row < 8; row++) {
-            for (int column = 0; column < 8; column++) {
-                Position from = new Position(row, column);
-                Piece piece = board.getSquare(from).getPiece();
-                if (piece == null || piece.getColor() != activeColor) continue;
-                for (int toRow = 0; toRow < 8; toRow++)
-                    for (int toColumn = 0; toColumn < 8; toColumn++)
-                        if (isLegal(from, new Position(toRow, toColumn))) return true;
-            }
+        for (Position from : Position.all()) {
+            Piece piece = board.getSquare(from).getPiece();
+            if (piece == null || piece.getColor() != activeColor) continue;
+            for (Position to : Position.all())
+                if (isLegal(from, to)) return true;
         }
         return false;
     }

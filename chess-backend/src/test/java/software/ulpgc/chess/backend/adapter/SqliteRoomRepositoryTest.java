@@ -7,6 +7,7 @@ import software.ulpgc.chess.backend.adapter.out.persistence.SqliteRoomRepository
 import software.ulpgc.chess.backend.adapter.out.persistence.SqliteUserRepository;
 import software.ulpgc.chess.backend.domain.Room;
 import software.ulpgc.chess.backend.domain.User;
+import software.ulpgc.chess.core.model.Piece;
 import software.ulpgc.chess.core.model.Position;
 
 import java.nio.file.Path;
@@ -71,12 +72,12 @@ class SqliteRoomRepositoryTest {
             room.play(i % 2 == 0 ? "w" : "b", Position.fromNotation(moves[i].substring(0, 2)),
                     Position.fromNotation(moves[i].substring(2)), null, now);
         room.play("w", Position.fromNotation("b7"), Position.fromNotation("a8"),
-                software.ulpgc.chess.core.model.Piece.Type.ROOK, now);
+                Piece.Type.ROOK, now);
         new SqliteRoomRepository(database).save(room);
 
         Room loaded = new SqliteRoomRepository(new Database(file)).findById("r1").orElseThrow();
-        assertEquals(software.ulpgc.chess.core.model.Piece.Type.ROOK, loaded.moves().get(8).promotion());
-        assertEquals(software.ulpgc.chess.core.model.Piece.Type.ROOK,
+        assertEquals(Piece.Type.ROOK, loaded.moves().get(8).promotion());
+        assertEquals(Piece.Type.ROOK,
                 loaded.board().getSquare(Position.fromNotation("a8")).getPiece().getType());
     }
 }

@@ -1,5 +1,5 @@
 package software.ulpgc.chess.backend.domain;
 
-/** A player identified by an id and a display name. The session token is an adapter concern. */
+/** A person using the system. Their secret token is kept by UserRepository, not in the domain. */
 public record User(String id, String name) {
 }
