@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chess rooms</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Chess rooms</h1>
+    <label class="backend">Backend <input id="backend-url" type="url" aria-label="Backend URL"></label>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>1. Your name</h2>
+      <form id="register-form" class="row">
+        <input id="name" maxlength="30" placeholder="e.g. Alice" aria-label="Name" required>
+        <button type="submit">Enter</button>
+      </form>
+      <p id="who" class="muted">Not signed in</p>
+    </section>
+
+    <section id="lobby" class="card">
+      <h2>2. Create or join a room</h2>
+      <button id="create-room" type="button">Create room</button>
+      <form id="join-form" class="row">
+        <input id="code" maxlength="6" placeholder="Room code" aria-label="Room code">
+        <button type="submit">Join</button>
+      </form>
+      <h3>Open rooms <button id="refresh-rooms" type="button" class="link">refresh</button></h3>
+      <ul id="open-rooms" class="rooms"></ul>
+    </section>
+
+    <section id="room-panel" class="card room" hidden>
+      <div class="room-head">
+        <h2>Room <span id="room-code" class="code"></span></h2>
+        <button id="leave-room" type="button" class="link">Leave</button>
+      </div>
+      <p id="players"></p>
+      <p><strong id="turn"></strong> <span id="you" class="muted"></span></p>
+      <div id="board" class="board-wrap"></div>
+      <h3>Moves</h3>
+      <ol id="moves" class="moves"></ol>
+    </section>
+
+    <p id="error" class="error" role="alert"></p>
+    <p id="busy" class="muted" hidden>Working…</p>
+  </main>
+
+  <script type="module" src="js/ui/app.js"></script>
+</body>
+</html>

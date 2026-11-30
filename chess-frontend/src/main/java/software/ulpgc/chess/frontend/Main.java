@@ -1,14 +1,27 @@
 package software.ulpgc.chess.frontend;
 
-import software.ulpgc.chess.core.notation.FenDeserializer;
-import software.ulpgc.chess.frontend.adapter.local.LocalGameService;
-import software.ulpgc.chess.frontend.ui.console.ConsoleGame;
+import io.javalin.Javalin;
+import io.javalin.http.staticfiles.Location;
 
-import java.util.Scanner;
-
-/** Composition root of the frontend: chooses the adapters and starts the UI. */
+/**
+ * Serves the browser frontend (src/main/resources/web). The page talks to the backend directly
+ * through its HTTP and WebSocket adapters, so this server only delivers static files.
+ *
+ * <p>Environment variable (optional): CHESS_FRONTEND_PORT (8081).
+ */
 public class Main {
     public static void main(String[] args) {
-        new ConsoleGame(new Scanner(System.in), System.out, new LocalGameService(new FenDeserializer())).run();
+        int port = Integer.parseInt(env("CHESS_FRONTEND_PORT", "8081"));
+        Javalin.create(config -> config.staticFiles.add(files -> {
+            files.hostedPath = "/";
+            files.directory = "/web";
+            files.location = Location.CLASSPATH;
+        })).start(port);
+        System.out.println("Chess frontend on http://localhost:" + port);
+    }
+
+    private static String env(String name, String fallback) {
+        String value = System.getenv(name);
+        return value == null || value.isBlank() ? fallback : value;
     }
 }

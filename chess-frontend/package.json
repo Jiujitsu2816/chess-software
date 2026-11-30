@@ -1,0 +1,9 @@
+{
+  "name": "chess-frontend-web",
+  "private": true,
+  "type": "module",
+  "description": "Browser frontend. Sources live in src/main/resources/web; tests use Node's built-in runner.",
+  "scripts": {
+    "test": "node --test src/test/js"
+  }
+}
