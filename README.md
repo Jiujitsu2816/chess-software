@@ -1,4 +1,4 @@
-# Chess rooms
+git # Chess rooms
 
 Sistema de salas para jugar al ajedrez entre dos personas. Un frontend web y un backend Java
 independientes se comunican por HTTP y WebSocket; las partidas se guardan en SQLite.
